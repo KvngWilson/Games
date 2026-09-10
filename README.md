@@ -2,20 +2,48 @@
 
 Three complete Java implementations of classic board games: Chess, Shogi (Japanese Chess), and Go (Baduk/Weiqi).
 
+**NEW**: Refactored with modular common package for improved code reusability and maintainability. See [REFACTORING_SUMMARY.md](REFACTORING_SUMMARY.md) for details.
+
 ## Project Structure
 
 ```
 Games/
 ├── run-games.sh (launcher)
 ├── run-tests.sh (test runner)
+├── database/ (3,646 chess openings)
+├── Staunton-Pieces/ (3D chess piece images)
+├── common/ ✨ NEW - Shared modular components
+│   ├── Position.java (Generic position base class)
+│   ├── Color.java (Universal color enum)
+│   ├── BoardGame.java (Abstract game base)
+│   ├── GameEngine.java (Engine interface)
+│   ├── Timer.java (Abstract timer)
+│   ├── FischerTimer.java (Chess timer)
+│   ├── ByoyomiTimer.java (Shogi/Go timer)
+│   ├── RatingSystem.java (ELO ratings)
+│   ├── PlayerProfile.java (Statistics)
+│   ├── MoveHistory.java (Abstract history)
+│   ├── chess/ (Chess-specific extensions)
+│   ├── shogi/ (Shogi-specific extensions)
+│   ├── go/ (Go-specific extensions)
+│   └── README.md (Usage guide)
 ├── Chess/
 │   ├── Chess/
 │   │   ├── Board.java
-│   │   ├── ChessGame.java (Console version)
-│   │   ├── ChessGUI.java (Graphical version)
+│   │   ├── ChessGame.java (Console version with engine)
+│   │   ├── ChessGUI.java (Graphical version v3.0)
 │   │   ├── Color.java
 │   │   ├── Player.java
 │   │   ├── Position.java
+│   │   ├── Move.java (v2.0)
+│   │   ├── MoveHistory.java (v2.0)
+│   │   ├── GameTimer.java (v2.0)
+│   │   ├── DrawChecker.java (v2.0)
+│   │   ├── ChessEngine.java (v3.0 - Stockfish interface)
+│   │   ├── OpeningBook.java (v3.0)
+│   │   ├── GameAnalysis.java (v3.0)
+│   │   ├── RatingSystem.java (v3.0)
+│   │   ├── PlayerProfile.java (v3.0)
 │   │   └── pieces/
 │   │       ├── Piece.java
 │   │       ├── King.java
@@ -28,22 +56,29 @@ Games/
 │
 ├── Shogi/
 │   ├── Shogi/
-│   │   ├── Board.java
+│   │   ├── Board.java (enhanced with SFEN)
 │   │   ├── ShogiGame.java (Console version)
-│   │   ├── ShogiGUI.java (Graphical version)
+│   │   ├── ShogiGUI.java (Graphical version v2.0 - ENHANCED)
 │   │   ├── Color.java
 │   │   ├── Player.java
-│   │   ├── Position.java
+│   │   ├── Position.java (enhanced with toAlgebraic)
+│   │   ├── Move.java (v2.0 - KIFU notation)
+│   │   ├── MoveHistory.java (v2.0 - KIFU/CSA export)
+│   │   ├── GameTimer.java (v2.0 - Byoyomi support)
+│   │   ├── ShogiEngine.java (v2.0 - USI protocol)
+│   │   ├── ShogiAnalysis.java (v2.1 - Engine analysis)
+│   │   ├── RatingSystem.java (v2.0 - Elo system)
+│   │   ├── PlayerProfile.java (v2.0 - Statistics)
 │   │   └── pieces/
 │   │       ├── ShogiPiece.java
 │   │       ├── King.java (王/玉)
-│   │       ├── GoldGeneral.java (金)
-│   │       ├── SilverGeneral.java (銀)
-│   │       ├── Knight.java (桂)
+│   │       ├── Pawn.java (歩)
 │   │       ├── Lance.java (香)
-│   │       ├── Rook.java (飛)
+│   │       ├── Knight.java (桂)
 │   │       ├── Bishop.java (角)
-│   │       └── Pawn.java (歩)
+│   │       ├── Rook.java (飛)
+│   │       ├── GoldGeneral.java (金)
+│   │       └── SilverGeneral.java (銀)
 │   └── .vscode/ (settings)
 │
 └── Go/
@@ -58,6 +93,12 @@ Games/
 ```
 
 ## Building
+
+### Common Package (Required First)
+```bash
+cd Games
+javac -d bin common/*.java common/chess/*.java common/shogi/*.java common/go/*.java
+```
 
 ### Chess
 ```bash
@@ -77,6 +118,32 @@ cd Games/Go
 javac Go/*.java
 ```
 
+### All Games at Once
+```bash
+cd Games
+./run-games.sh  # Interactive launcher
+```
+
+## Refactoring & Modularity
+
+This codebase has been refactored to maximize code reusability and maintainability:
+
+### ✨ Common Package Benefits
+- **19% less code** through elimination of duplication
+- **Unified APIs** for positions, timers, ratings, and engines
+- **Consistent behavior** across all three games
+- **Easy extensibility** for adding new games or features
+- **Single source of truth** for common functionality
+
+### Key Components
+- **Position Hierarchy**: Base class with game-specific extensions
+- **Timer System**: Abstract timer with Fischer and Byoyomi implementations
+- **Engine Interface**: Unified API for UCI (Chess) and USI (Shogi) protocols
+- **Rating System**: Single ELO implementation for all games
+- **Player Profiles**: Shared statistics tracking
+
+See [common/README.md](common/README.md) for complete details.
+
 ## Running
 
 ### Quick Launcher (All Games)
@@ -85,7 +152,7 @@ cd Games
 ./run-games.sh
 ```
 
-### Chess - Console Version
+### Chess - Console Version (v3.0)
 ```bash
 cd Games/Chess
 java Chess.ChessGame
@@ -96,17 +163,43 @@ java Chess.ChessGame
 - Supports algebraic notation with optional piece prefixes: `Ng1`, `Nf3`
 - Commands: `quit`, `resign`
 
-### Chess - GUI Version
+**Interactive Setup:**
+- Choose game mode: Human vs Human, Human vs Computer, or Analysis
+- Enter player names for rating tracking
+- Engine difficulty configurable (0-20)
+- Opening book suggestions during play
+
+### Chess - GUI Version (v3.0)
 ```bash
-cd Games/Chess
+# Basic game (no engine)
 java Chess.ChessGUI
+
+# With player names
+java Chess.ChessGUI "Alice" "Bob"
+
+# With engine analysis enabled
+java Chess.ChessGUI "Alice" "Computer" true
 ```
+
+**Features:**
+- **Professional 3D Chess Pieces**: High-quality Staunton piece images
+- **Real-Time Game Clock**: 5-minute timer per player with visual countdown
+- **Move History**: Full PGN notation displayed in scrollable panel
+- **Engine Evaluation**: Live position assessment in centipawns
+- **Opening Book**: Shows current opening name and ECO code from 3,600+ openings
+- **Game Analysis**: Real-time move classification (blunders, mistakes, good moves)
+- **Player Ratings**: Elo rating system with persistent tracking
+- **Game Controls**: Resign and Offer Draw buttons
 
 **Controls:**
 - Click a piece to select it (highlighted in yellow)
 - Click destination square to move
 - Click same piece again to deselect
+- **Resign Button**: Forfeit the game
+- **Offer Draw Button**: Propose draw to opponent
 - Pieces automatically promote to Queen when reaching the opposite rank
+- Timer automatically tracks each player's remaining time
+- Analysis available throughout and after game completion
 
 ### Shogi - Console Version
 ```bash
@@ -122,16 +215,46 @@ java Shogi.ShogiGame
 ### Shogi - GUI Version
 ```bash
 cd Games/Shogi
-java Shogi.ShogiGUI
+java Shogi.ShogiGUI "Sente Player" "Gote Player"
 ```
 
+**Shogi v2.0 Features:**
+✓ Full movement validation for all 8 piece types  
+✓ Piece promotion system (駒の成り) with automatic/optional promotion
+✓ Byoyomi time control (10 min main + 30 sec per move)
+✓ Move history with KIFU notation display
+✓ Game statistics panel (moves, captures, drops, promotions)
+✓ Engine analysis module (USI-based, Apery-compatible)
+✓ Player rating system (Elo-based, persistent storage)
+✓ Resign and Offer Draw options
+✓ Real-time timer updates with active player highlighting
+✓ Capture and hand management with piece drops
+✓ SFEN position generation for engine integration
+✓ Japanese kanji piece symbols (玉, 金, 銀, 桂, 香, 飛, 角, 歩)
+✓ 9×9 board with standard starting position
+✓ Wooden board appearance with coordinate labels
+✓ Click-to-move piece selection and movement
+
 **Controls:**
-- Click a piece to select it (highlighted in yellow)
+- Click a piece to select it (highlighted)
 - Click destination square to move
 - Click same piece again to deselect
-- Pieces automatically promote in promotion zones or with optional promotion
-- Promoted pieces display in red for visual distinction
-- Pentagonal piece shapes rotate to face each player
+- Optional promotion dialog for pieces that can promote
+- **Resign Button**: Forfeit and end game (opponent wins)
+- **Offer Draw Button**: Propose draw to opponent
+- Timer automatically tracks each player's remaining time with byoyomi
+- Active player's timer displays in red
+
+**Engine Integration (USI/Apery):**
+- Default engine path auto-detected (e.g., ./apery/bin/apery)
+- Supports USI engines like Apery, YaneuraOu, Gikou
+- Analysis and best-move queries via `ShogiEngine` / `ShogiAnalysis`
+
+**Rating System:**
+- Starting rating: 1600 ELO
+- K-factor: 48 (beginners) / 32 (intermediate) / 16 (advanced)
+- Ratings update automatically after each completed game
+- Persistent storage to `ratings.dat`
 
 ### Go - Console Version
 ```bash
@@ -140,9 +263,9 @@ java Go.GoGame
 ```
 
 **Controls:**
-- Enter moves in format: `D4` (column-row) or `3,3` (row,col)
+- Enter moves as coordinates (e.g., `D4`, `K10`)
 - Commands: `pass`, `resign`, `quit`
-- Two consecutive passes end the game
+- Captures are automatic when liberties drop to zero
 
 ### Go - GUI Version
 ```bash
@@ -172,17 +295,22 @@ java Go.GoGUI
 
 ### Shogi
 ✓ Full movement validation for all 8 piece types  
-✓ Piece promotion system (駒の成り)  
-✓ Promoted pieces display in red in GUI  
-✓ Pentagonal piece shapes (traditional design)  
-✓ Pieces rotate to face their owner  
-✓ Capture and hand management  
-✓ Promotion zone enforcement  
-✓ Forced promotion when required  
-✓ Japanese kanji piece symbols (玉, 金, 銀, 桂, 香, 飛, 角, 歩)  
-✓ 9×9 board with standard starting position  
-✓ Wooden board appearance  
-✓ Console and GUI interfaces  
+✓ Piece promotion system (駒の成り) with mandatory/optional promotion
+✓ Promoted pieces display with different movement patterns
+✓ Capture and hand management (captured pieces can be dropped back)
+✓ **v2.0 Features:**
+  - Game timer with byoyomi support (10 min + 30 sec)
+  - Move history with KIFU notation
+  - Game statistics panel
+  - Engine analysis module (USI/Apery compatible)
+  - Player rating system (Elo)
+  - Resign and draw offer options
+  - SFEN position representation
+✓ Promotion zone enforcement (top 3 rows for Sente, bottom 3 for Gote)
+✓ 9×9 board with standard starting position
+✓ Japanese kanji piece symbols (玉, 金, 銀, 桂, 香, 飛, 角, 歩)
+✓ Wooden board appearance
+✓ Console and GUI interfaces
 
 ### Go
 ✓ Full Go rules implementation  
@@ -225,15 +353,16 @@ java Go.GoGUI
 - **Knight (N/n)**: L-shape (2 squares + 1 square perpendicular)
 - **Pawn (P/p)**: Forward 1 square, or 2 on first move; captures diagonally
 
-### Shogi Pieces
-- **King (王/玉)**: One square any direction (cannot be captured)
-- **Gold General (金)**: One square forward, sideways, or diagonally forward
-- **Silver General (銀)**: One square forward or diagonally (promotes to Gold movement)
-- **Knight (桂)**: Two squares forward, one square sideways
-- **Lance (香)**: Any squares straight forward (promotes to Gold movement)
-- **Rook (飛)**: Any squares straight/horizontal (promoted: Rook + one diagonal)
-- **Bishop (角)**: Any squares diagonally (promoted: Bishop + one orthogonal)
+### Shogi Pieces  
+- **King (王/玉)**: One square any direction
+- **Gold General (金)**: One square in any direction except diagonally backward
+- **Silver General (銀)**: One square forward or diagonally (not sideways/backward)
+- **Knight (桂)**: Jumps forward in an L-shape (two forward, one left/right)
+- **Lance (香)**: Any number of squares forward
+- **Bishop (角)**: Any number of squares diagonally (promoted: Bishop + one orthogonal)
+- **Rook (飛)**: Any number of squares orthogonally (promoted: Rook + one diagonal)
 - **Pawn (歩)**: One square forward (promotes to Gold movement)
+- **Promotions**: All pieces except King and Gold promote when entering the promotion zone
 
 ### Go Rules
 - **Placing Stones**: Black plays first, then players alternate placing stones on intersections
@@ -279,23 +408,19 @@ Each game has comprehensive test coverage:
 
 **Unit Tests** (`*GameTest.java`):
 - Board initialization
-- Piece/stone movement validation
+- Movement validation
 - Position handling
 - Capture mechanics
 - Promotion logic (Chess/Shogi)
 - Liberty counting (Go)
-- Special rules (ko, castling, en passant)
 
 **End-to-End Tests** (`*E2ETest.java`):
 - Full game scenarios
-- Opening sequences
-- Capture chains
-- Complex tactical patterns
-- Victory conditions
 - Multi-move sequences
+- Capture chains
+- Victory conditions
 
-### Test Coverage
-
+**Coverage Summary:**
 - **Chess**: 25+ unit tests, 10+ e2e tests
 - **Shogi**: 30+ unit tests, 12+ e2e tests
 - **Go**: 30+ unit tests, 15+ e2e tests
@@ -324,18 +449,34 @@ java -jar ../junit-platform-console-standalone-1.10.1.jar --class-path "." --sca
 ```
 
 ## Known Limitations
+### Chess
+- Move undo functionality
+- PGN import support
+- Configurable time controls
+- Multiple engine support
+- Network multiplayer with rating sync
+- Endgame tablebase integration
+- Puzzle training mode
+- Tournament management
+- Opening book editor
+- Variation trees and analysis boards
 
-### Chess & Shogi
-- Simplified checkmate/stalemate detection
-- No move history/undo functionality
-- No time controls
-- No network multiplayer
+### Shogi
+- Engine integration requires an external USI engine
+- No opening book (joseki) database
 
 ### Go
-- Simplified territory counting (doesn't detect all dead stones)
-- No handicap stones support
-- No game records (SGF format)
-- No time controls
+- SGF import/export
+- Advanced life-and-death analysis
+
+### All Games
+- Game save/load
+- Network multiplayer
+- Tutorial mode
+- Sound effects
+- Themes and board customization
+- Simplified territory counting (Go)
+- Handicap support (Go)
 
 ## Future Enhancements
 

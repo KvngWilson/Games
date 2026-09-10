@@ -1,0 +1,177 @@
+package Shogi;
+
+import java.io.Serializable;
+import java.util.Date;
+
+/**
+ * Manages game timing for both players in Shogi.
+ * Supports byoyomi (countdown) time control.
+ */
+public class GameTimer implements Serializable {
+    private static final long serialVersionUID = 1L;
+    
+    private long senteTimeRemaining; // milliseconds
+    private long goteTimeRemaining; // milliseconds
+    private long byoyomiTime; // milliseconds per move in byoyomi
+    private transient long startTime;
+    private transient Color activePlayer;
+    private boolean isRunning;
+    
+    /**
+     * Create timer with initial time for each player
+     * @param initialTime Time in milliseconds per player
+     */
+    public GameTimer(long initialTime) {
+        this(initialTime, initialTime, 0);
+    }
+    
+    /**
+     * Create timer with initial time and byoyomi
+     * @param senteTime Initial time for sente (milliseconds)
+     * @param goteTime Initial time for gote (milliseconds)
+     * @param byoyomi Byoyomi time per move (milliseconds), 0 for no byoyomi
+     */
+    public GameTimer(long senteTime, long goteTime, long byoyomi) {
+        this.senteTimeRemaining = senteTime;
+        this.goteTimeRemaining = goteTime;
+        this.byoyomiTime = byoyomi;
+        this.activePlayer = null;
+        this.isRunning = false;
+    }
+    
+    /**
+     * Start the timer for specified player
+     */
+    public void start(Color player) {
+        if (isRunning && activePlayer != null) {
+            // Stop current player's timer first
+            stop();
+        }
+        
+        activePlayer = player;
+        startTime = System.currentTimeMillis();
+        isRunning = true;
+    }
+    
+    /**
+     * Stop the current timer
+     */
+    public void stop() {
+        if (!isRunning || activePlayer == null) {
+            return;
+        }
+        
+        long elapsed = System.currentTimeMillis() - startTime;
+        
+        if (activePlayer == Color.BLACK) {
+            senteTimeRemaining -= elapsed;
+            if (senteTimeRemaining < 0 && byoyomiTime > 0) {
+                senteTimeRemaining = byoyomiTime;
+            }
+        } else {
+            goteTimeRemaining -= elapsed;
+            if (goteTimeRemaining < 0 && byoyomiTime > 0) {
+                goteTimeRemaining = byoyomiTime;
+            }
+        }
+        
+        isRunning = false;
+        activePlayer = null;
+    }
+    
+    /**
+     * Get remaining time for specified player
+     */
+    public long getRemainingTime(Color player) {
+        long baseTime = (player == Color.BLACK) ? senteTimeRemaining : goteTimeRemaining;
+        
+        // If this player's timer is running, subtract elapsed time
+        if (isRunning && activePlayer == player) {
+            long elapsed = System.currentTimeMillis() - startTime;
+            baseTime -= elapsed;
+        }
+        
+        return Math.max(0, baseTime);
+    }
+    
+    /**
+     * Check if player has run out of time
+     */
+    public boolean hasTimeExpired(Color player) {
+        return getRemainingTime(player) <= 0;
+    }
+    
+    /**
+     * Get formatted time string (MM:SS)
+     */
+    public String getFormattedTime(Color player) {
+        long time = getRemainingTime(player);
+        long seconds = time / 1000;
+        long minutes = seconds / 60;
+        seconds = seconds % 60;
+        
+        if (minutes >= 60) {
+            long hours = minutes / 60;
+            minutes = minutes % 60;
+            return String.format("%d:%02d:%02d", hours, minutes, seconds);
+        }
+        
+        return String.format("%d:%02d", minutes, seconds);
+    }
+    
+    /**
+     * Reset timer to initial values
+     */
+    public void reset(long senteTime, long goteTime) {
+        stop();
+        this.senteTimeRemaining = senteTime;
+        this.goteTimeRemaining = goteTime;
+    }
+    
+    /**
+     * Check if timer is currently running
+     */
+    public boolean isRunning() {
+        return isRunning;
+    }
+    
+    /**
+     * Get the player whose timer is active
+     */
+    public Color getActivePlayer() {
+        return activePlayer;
+    }
+    
+    /**
+     * Set byoyomi time
+     */
+    public void setByoyomiTime(long byoyomi) {
+        this.byoyomiTime = byoyomi;
+    }
+    
+    /**
+     * Get byoyomi time
+     */
+    public long getByoyomiTime() {
+        return byoyomiTime;
+    }
+    
+    /**
+     * Check if in byoyomi period
+     */
+    public boolean isInByoyomi(Color player) {
+        if (byoyomiTime == 0) {
+            return false;
+        }
+        
+        long remaining = getRemainingTime(player);
+        return remaining <= byoyomiTime;
+    }
+    
+    @Override
+    public String toString() {
+        return String.format("Sente: %s | Gote: %s", 
+            getFormattedTime(Color.BLACK),
+            getFormattedTime(Color.WHITE));
+    }
+}

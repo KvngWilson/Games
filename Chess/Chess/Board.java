@@ -136,6 +136,57 @@ public class Board {
         return false;
     }
 
+    /**
+     * Generate FEN (Forsyth-Edwards Notation) for the current board position
+     * This is used for detecting repetition and position tracking
+     */
+    public String getFEN() {
+        StringBuilder fen = new StringBuilder();
+
+        // Piece placement
+        for (int row = 0; row < 8; row++) {
+            int emptyCount = 0;
+            for (int col = 0; col < 8; col++) {
+                Piece piece = squares[row][col];
+                if (piece == null) {
+                    emptyCount++;
+                } else {
+                    if (emptyCount > 0) {
+                        fen.append(emptyCount);
+                        emptyCount = 0;
+                    }
+                    fen.append(fenCharForPiece(piece));
+                }
+            }
+            if (emptyCount > 0) {
+                fen.append(emptyCount);
+            }
+            if (row < 7) {
+                fen.append("/");
+            }
+        }
+
+        return fen.toString();
+    }
+
+    /**
+     * Get FEN character for a piece (uppercase for white, lowercase for black)
+     */
+    private char fenCharForPiece(Piece piece) {
+        String className = piece.getClass().getSimpleName();
+        char symbol;
+        switch (className) {
+            case "Pawn": symbol = 'P'; break;
+            case "Rook": symbol = 'R'; break;
+            case "Knight": symbol = 'N'; break;
+            case "Bishop": symbol = 'B'; break;
+            case "Queen": symbol = 'Q'; break;
+            case "King": symbol = 'K'; break;
+            default: symbol = '?';
+        }
+        return piece.getColor() == Color.WHITE ? symbol : Character.toLowerCase(symbol);
+    }
+
     @Override
     public Board clone() {
         Board cloned = new Board(true);

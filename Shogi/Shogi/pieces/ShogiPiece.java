@@ -1,0 +1,39 @@
+package Shogi.pieces;
+
+import Shogi.Color;
+import Shogi.Position;
+import Shogi.Board;
+
+// ShogiPiece.java - Abstract base class
+public abstract class ShogiPiece {
+    protected Color color;
+    protected boolean promoted;
+    
+    public ShogiPiece(Color color) {
+        this.color = color;
+        this.promoted = false;
+    }
+    
+    public Color getColor() { return color; }
+    public void setColor(Color color) { this.color = color; }
+    
+    public boolean isPromoted() { return promoted; }
+    public void setPromoted(boolean promoted) { this.promoted = promoted; }
+    
+    public void promote() { 
+        this.promoted = true; 
+    }
+    
+    public abstract boolean isValidMove(Position from, Position to, Board board);
+    public abstract boolean canPromote(Position from, Position to);
+    public abstract String getSymbol();
+    public abstract String getHandNotation();
+    
+    public String getDisplaySymbol() {
+        String symbol = getSymbol();
+        if (promoted) {
+            return "+" + symbol;
+        }
+        return symbol;
+    }
+}

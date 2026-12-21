@@ -5,7 +5,6 @@ import Chess.Color;
 import Chess.Position;
 
 public class King extends Piece {
-    private boolean hasMoved;
 
     public King(Color color) {
         super(color);
@@ -17,14 +16,12 @@ public class King extends Piece {
         int colDiff = Math.abs(to.getCol() - from.getCol());
 
         // King moves (one square in any direction)
-        if (rowDiff <= 1 && colDiff <= 1 && canMoveTo(to, board)) {
-            hasMoved = true;
+        if (rowDiff + colDiff > 0 && rowDiff <= 1 && colDiff <= 1 && canMoveTo(to, board)) {
             return true;
         }
 
         // Castling
-        if (rowDiff == 0 && colDiff == 2 && !hasMoved && isValidCastling(from, to, board)) {
-            hasMoved = true;
+        if (rowDiff == 0 && colDiff == 2 && !hasMoved() && isValidCastling(from, to, board)) {
             return true;
         }
         return false;
@@ -36,27 +33,19 @@ public class King extends Piece {
     }
 
     private boolean isValidCastling(Position from, Position to, Board board) {
-        int direction = to.getCol() - from.getCol() > 0 ? 1 : -1;
-        Position rookPos = new Position(from.getRow(), direction > 0 ? 7 : 0);
-        Piece rook = board.getPieceAt(rookPos);
-
-        if (!(rook instanceof Rook)) {
-            return false;
+        int homeRow = color == Color.WHITE ? 7 : 0;
+        if (from.getRow() != homeRow || from.getCol() != 4 || to.getRow() != homeRow) return false;
+        int direction = Integer.signum(to.getCol() - from.getCol());
+        int rookCol = direction > 0 ? 7 : 0;
+        Piece rook = board.getPieceAt(new Position(homeRow, rookCol));
+        if (!(rook instanceof Rook) || rook.getColor() != color || rook.hasMoved()) return false;
+        for (int c = from.getCol() + direction; c != rookCol; c += direction) {
+            if (!board.isEmpty(new Position(homeRow, c))) return false;
         }
-
-        if (((Rook) rook).hasMoved()) {
-            return false;
-        }
-
-        // Check if squares between king and rook are empty
-        for (int c = Math.min(from.getCol(), rookPos.getCol()) + 1; c < Math.max(from.getCol(),
-                rookPos.getCol()); c++) {
-            if (board.getPieceAt(new Position(from.getRow(), c)) != null) {
-                return false;
-            }
-        }
-
-        return true;
+        Color enemy = color == Color.WHITE ? Color.BLACK : Color.WHITE;
+        return !board.isSquareAttacked(from, enemy)
+                && !board.isSquareAttacked(new Position(homeRow, 4 + direction), enemy)
+                && !board.isSquareAttacked(to, enemy);
     }
 
     @Override

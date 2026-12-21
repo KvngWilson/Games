@@ -12,6 +12,7 @@ import Chess.pieces.Rook;
 
 public class ChessGame {
     private Board board;
+    private Scanner scanner;
     private Player whitePlayer;
     private Player blackPlayer;
     private Player currentPlayer;
@@ -76,10 +77,11 @@ public class ChessGame {
         }
         
         previousBoardFEN = board.getFEN();
+        drawChecker.recordInitialPosition(board.getRepetitionKey());
     }
 
     public void start() {
-        Scanner scanner = new Scanner(System.in);
+        scanner = new Scanner(System.in);
 
         System.out.println("Welcome to Java Chess!");
         System.out.println("Enter moves in format: e2 e4");
@@ -220,7 +222,7 @@ public class ChessGame {
         }
 
         // Capture opponent's piece if present
-        Piece capturedPiece = board.getPiece(to);
+        Piece capturedPiece = board.getCapturedPiece(from, to);
 
         if (board.movePiece(from, to)) {
             // Create move record
@@ -237,7 +239,7 @@ public class ChessGame {
             
             // Update draw checker with new position
             String currentBoardFEN = board.getFEN();
-            drawChecker.updateAfterMove(move, currentBoardFEN);
+            drawChecker.updateAfterMove(move, board.getRepetitionKey());
             previousBoardFEN = currentBoardFEN;
             
             return true;
@@ -247,31 +249,30 @@ public class ChessGame {
     }
 
     private void promotePawn(Position position) {
-        try (Scanner scanner = new Scanner(System.in)) {
-            System.out.print("Promote pawn to (Q/R/B/N): ");
-            String choice = scanner.nextLine().toUpperCase();
+        System.out.print("Promote pawn to (Q/R/B/N): ");
+        String choice = scanner.nextLine().toUpperCase();
 
-            Piece newPiece = null;
-            switch (choice) {
-                case "Q":
-                    newPiece = new Queen(currentPlayer.getColor());
-                    break;
-                case "R":
-                    newPiece = new Rook(currentPlayer.getColor());
-                    break;
-                case "B":
-                    newPiece = new Bishop(currentPlayer.getColor());
-                    break;
-                case "N":
-                    newPiece = new Knight(currentPlayer.getColor());
-                    break;
-                default:
-                    System.out.println("Invalid choice, promoting to Queen by default");
-                    newPiece = new Queen(currentPlayer.getColor());
-            }
-
-            board.setPieceAt(position, newPiece);
+        Piece newPiece = null;
+        switch (choice) {
+            case "Q":
+                newPiece = new Queen(currentPlayer.getColor());
+                break;
+            case "R":
+                newPiece = new Rook(currentPlayer.getColor());
+                break;
+            case "B":
+                newPiece = new Bishop(currentPlayer.getColor());
+                break;
+            case "N":
+                newPiece = new Knight(currentPlayer.getColor());
+                break;
+            default:
+                System.out.println("Invalid choice, promoting to Queen by default");
+                newPiece = new Queen(currentPlayer.getColor());
         }
+
+        newPiece.markMoved();
+        board.setPieceAt(position, newPiece);
     }
 
     private void switchPlayer() {
@@ -329,39 +330,7 @@ public class ChessGame {
     }
 
     private boolean hasLegalMoves(Color color) {
-        // Check if any piece of given color has legal moves
-        for (int row = 0; row < 8; row++) {
-            for (int col = 0; col < 8; col++) {
-                Piece piece = board.getPiece(new Position(row, col));
-                if (piece != null && piece.getColor() == color) {
-                    Position from = new Position(row, col);
-
-                    // Check all possible destination squares
-                    for (int destRow = 0; destRow < 8; destRow++) {
-                        for (int destCol = 0; destCol < 8; destCol++) {
-                            Position to = new Position(destRow, destCol);
-
-                            // Skip same square
-                            if (from.equals(to)) {
-                                continue;
-                            }
-
-                            // Test if move is valid and doesn't leave king in check
-                            if (piece.isValidMove(from, to, board)) {
-                                Board testBoard = board.clone();
-                                testBoard.setPieceAt(to, piece);
-                                testBoard.setPieceAt(from, null);
-
-                                if (!testBoard.isInCheck(color)) {
-                                    return true;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        return false;
+        return board.hasLegalMoves(color);
     }
 
     /**

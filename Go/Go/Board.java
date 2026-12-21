@@ -5,12 +5,16 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.List;
 import java.util.ArrayList;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.EnumSet;
 
 public class Board {
     private Stone[][] grid;
     private int size;
     private int blackCaptures;
     private int whiteCaptures;
+    private Position koPoint;
     
     public Board(int size) {
         this.size = size;
@@ -125,36 +129,77 @@ public class Board {
     
     public Set<Position> findGroup(Position start) {
         Set<Position> group = new HashSet<>();
-        if (!isValidPosition(start) || isEmpty(start)) {
-            return group;
-        }
-        
+        if (!isValidPosition(start) || isEmpty(start)) return group;
         Stone color = getStoneAt(start);
-        Set<Position> visited = new HashSet<>();
-        List<Position> toVisit = new ArrayList<>();
-        toVisit.add(start);
-        
-        while (!toVisit.isEmpty()) {
-            Position current = toVisit.remove(0);
-            
-            if (visited.contains(current)) {
-                continue;
+        Deque<Position> queue = new ArrayDeque<>();
+        queue.add(start);
+        group.add(start);
+        while (!queue.isEmpty()) {
+            for (Position next : getNeighbors(queue.removeFirst())) {
+                if (getStoneAt(next) == color && group.add(next)) queue.addLast(next);
             }
-            
-            if (getStoneAt(current) == color) {
-                group.add(current);
-                visited.add(current);
-                
-                // Add neighbors to visit
-                for (Position neighbor : getNeighbors(current)) {
-                    if (!visited.contains(neighbor)) {
-                        toVisit.add(neighbor);
-                    }
+        }
+        return group;
+    }
+
+    public enum MoveResult { OK, INVALID, OCCUPIED, KO, SUICIDE }
+
+    public MoveResult play(Position pos, Stone color) {
+        if (pos == null || color == null || color == Stone.EMPTY || !isValidPosition(pos)) return MoveResult.INVALID;
+        if (!isEmpty(pos)) return MoveResult.OCCUPIED;
+        if (pos.equals(koPoint)) return MoveResult.KO;
+        Board next = copy();
+        next.placeStone(pos, color);
+        Set<Position> captured = new HashSet<>();
+        for (Position neighbor : next.getNeighbors(pos)) {
+            if (next.getStoneAt(neighbor) != color.opposite()) continue;
+            Set<Position> group = next.findGroup(neighbor);
+            if (next.getGroupLiberties(group).isEmpty()) captured.addAll(group);
+        }
+        for (Position prisoner : captured) {
+            next.removeStone(prisoner);
+            next.incrementCaptures(color);
+        }
+        Set<Position> own = next.findGroup(pos);
+        Set<Position> liberties = next.getGroupLiberties(own);
+        if (liberties.isEmpty()) return MoveResult.SUICIDE;
+        next.koPoint = captured.size() == 1 && own.size() == 1 && liberties.size() == 1
+                ? captured.iterator().next() : null;
+        grid = next.grid;
+        blackCaptures = next.blackCaptures;
+        whiteCaptures = next.whiteCaptures;
+        koPoint = next.koPoint;
+        return MoveResult.OK;
+    }
+
+    public Position getKoPoint() { return koPoint; }
+
+    public void pass() { koPoint = null; }
+
+    // Counts empty regions bordering exactly one color. Dead stones must be adjudicated first.
+    public int countTerritory(Stone color) {
+        if (color != Stone.BLACK && color != Stone.WHITE) return 0;
+        Set<Position> visited = new HashSet<>();
+        int territory = 0;
+        for (int r = 0; r < size; r++) for (int c = 0; c < size; c++) {
+            Position start = new Position(r, c);
+            if (!isEmpty(start) || !visited.add(start)) continue;
+            Deque<Position> queue = new ArrayDeque<>();
+            queue.add(start);
+            EnumSet<Stone> border = EnumSet.noneOf(Stone.class);
+            int count = 0;
+            while (!queue.isEmpty()) {
+                count++;
+                for (Position neighbor : getNeighbors(queue.removeFirst())) {
+                    Stone stone = getStoneAt(neighbor);
+                    if (stone == Stone.EMPTY) {
+                        if (visited.add(neighbor)) queue.addLast(neighbor);
+                    } else border.add(stone);
                 }
             }
+            if (border.size() == 1 && border.contains(color)) territory += count;
         }
-        
-        return group;
+        return territory;
     }
     
     public Set<Position> getLiberties(Position pos) {
@@ -205,6 +250,7 @@ public class Board {
     
     public Board copy() {
         Board copy = new Board(size);
+        copy.koPoint = koPoint;
         copy.blackCaptures = this.blackCaptures;
         copy.whiteCaptures = this.whiteCaptures;
         

@@ -22,6 +22,10 @@ public class DrawChecker {
     /**
      * Update the position state after a move
      */
+    public void recordInitialPosition(String key) {
+        incrementPositionCount(key);
+    }
+
     public void updateAfterMove(Move move, String boardFEN) {
         // Update halfmove counter for 50-move rule
         if (move.isCapture() || isPawnMove(move)) {

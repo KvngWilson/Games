@@ -1,8 +1,8 @@
 package Chess;
 
 public class Position {
-    private int row;
-    private int col;
+    private final int row;
+    private final int col;
 
     public Position(int row, int col) {
         this.row = row;
@@ -45,6 +45,9 @@ public class Position {
         char rowChar = (char) ('8' - row);
         return "" + colChar + rowChar;
     }
+
+    @Override
+    public int hashCode() { return 31 * row + col; }
 
     @Override
     public boolean equals(Object obj) {

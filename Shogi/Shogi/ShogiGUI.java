@@ -18,6 +18,7 @@ public class ShogiGUI extends JFrame {
 
     private BoardPanel boardPanel;
     private Position selected;
+    private String selectedDrop;
     private JLabel statusLabel;
     private JLabel capturedLabel;
     
@@ -144,7 +145,7 @@ public class ShogiGUI extends JFrame {
         add(mainPanel, BorderLayout.CENTER);
         
         // Bottom panel with game control buttons
-        JPanel controlPanel = new JPanel(new GridLayout(1, 2, 20, 0));
+        JPanel controlPanel = new JPanel(new GridLayout(1, 3, 20, 0));
         controlPanel.setBorder(new javax.swing.border.EmptyBorder(10, 10, 10, 10));
         
         JButton resignButton = new JButton("Resign");
@@ -157,6 +158,9 @@ public class ShogiGUI extends JFrame {
         drawButton.addActionListener(e -> handleOfferDraw());
         controlPanel.add(drawButton);
         
+        JButton dropButton = new JButton("Drop Piece");
+        dropButton.addActionListener(e -> selectDrop());
+        controlPanel.add(dropButton);
         add(controlPanel, BorderLayout.SOUTH);
 
         setSize(1000, 750);
@@ -601,6 +605,21 @@ public class ShogiGUI extends JFrame {
         }
 
         Position pos = new Position(row, col);
+        if (selectedDrop != null) {
+            String code = selectedDrop;
+            selectedDrop = null;
+            ShogiPiece dropped = currentPlayer.getFromHand(code);
+            if (board.isLegalDrop(dropped, pos, currentPlayer.getColor())) {
+                dropped.setColor(currentPlayer.getColor());
+                dropped.setPromoted(false);
+                board.placePiece(pos, dropped);
+                currentPlayer.removeFromHand(code);
+                moveHistory.addMove(new Move(pos, dropped.copy()));
+                finishTurn();
+            } else setStatus("Invalid drop.");
+            boardPanel.repaint();
+            return;
+        }
         ShogiPiece piece = board.getPiece(pos);
 
         if (selected == null) {
@@ -628,27 +647,36 @@ public class ShogiGUI extends JFrame {
         Position from = selected;
         selected = null;
 
-        if (makeMove(from, pos)) {
-            Color opponent = (currentPlayer.getColor() == Color.BLACK) ? Color.WHITE : Color.BLACK;
-            if (isCheckmate(opponent)) {
-                setStatus("Checkmate! " + currentPlayer.getColor() + " wins!");
-                gameOver = true;
-                timerUpdateThread.stop();
-            } else if (isStalemate(opponent)) {
-                setStatus("Stalemate! Game drawn.");
-                gameOver = true;
-                timerUpdateThread.stop();
-            } else {
-                gameTimer.stop();
-                switchPlayer();
-                gameTimer.start(currentPlayer.getColor());
-                setStatus(currentPlayer.getColor() + "'s turn");
-            }
-        } else {
-            setStatus("Invalid move.");
-        }
+        if (makeMove(from, pos)) finishTurn();
+        else setStatus("Invalid move.");
 
         boardPanel.repaint();
+    }
+
+    private void selectDrop() {
+        if (gameOver) return;
+        String[] choices = currentPlayer.getHandCounts().keySet().stream().sorted().toArray(String[]::new);
+        if (choices.length == 0) { setStatus("No pieces in hand."); return; }
+        selectedDrop = (String) JOptionPane.showInputDialog(this, "Select a piece to drop", "Drop Piece",
+                JOptionPane.QUESTION_MESSAGE, null, choices, choices[0]);
+        selected = null;
+        if (selectedDrop != null) setStatus("Choose the drop square.");
+        boardPanel.repaint();
+    }
+
+    private void finishTurn() {
+        Color opponent = currentPlayer.getColor() == Color.BLACK ? Color.WHITE : Color.BLACK;
+        gameTimer.stop();
+        if (!board.hasLegalMoves(opponent == Color.BLACK ? sente : gote)) {
+            setStatus(currentPlayer.getColor() + " wins! Opponent has no legal move.");
+            gameOver = true;
+            timerUpdateThread.stop();
+        } else {
+            switchPlayer();
+            gameTimer.start(currentPlayer.getColor());
+            setStatus(currentPlayer.getColor() + "'s turn");
+        }
+        refreshDisplay();
     }
 
     private boolean makeMove(Position from, Position to) {
@@ -661,7 +689,7 @@ public class ShogiGUI extends JFrame {
             return false;
         }
 
-        if (!piece.isValidMove(from, to, board)) {
+        if (!board.isLegalMove(from, to, currentPlayer.getColor())) {
             return false;
         }
 
@@ -679,7 +707,8 @@ public class ShogiGUI extends JFrame {
         board.movePiece(from, to);
 
         boolean promoted = false;
-        if (piece.canPromote(from, to) && board.isInPromotionZone(to, piece.getColor())) {
+        if (!piece.isPromoted() && piece.canPromote(from, to)
+                && (board.isInPromotionZone(from, piece.getColor()) || board.isInPromotionZone(to, piece.getColor()))) {
             if (shouldPromote(piece, from, to)) {
                 piece.promote();
                 promoted = true;
@@ -687,12 +716,9 @@ public class ShogiGUI extends JFrame {
         }
 
         // Record move in move history
-        Move move = new Move(from, to, piece, capturedPiece, promoted);
+        Move move = new Move(from, to, piece.copy(), capturedPiece == null ? null : capturedPiece.copy(), promoted);
         moveHistory.addMove(move);
         
-        // Update display
-        refreshDisplay();
-
         return true;
     }
 
@@ -727,41 +753,12 @@ public class ShogiGUI extends JFrame {
     }
 
     private boolean isCheckmate(Color color) {
-        // Simplified - just check for legal moves
-        return !hasLegalMoves(color);
+        return board.isInCheck(color) && !board.hasLegalMoves(color == Color.BLACK ? sente : gote);
     }
 
-    private boolean isStalemate(Color color) {
-        // Simplified - same as checkmate for now
-        return !hasLegalMoves(color);
-    }
 
-    private boolean hasLegalMoves(Color color) {
-        for (int row = 0; row < 9; row++) {
-            for (int col = 0; col < 9; col++) {
-                ShogiPiece piece = board.getPiece(new Position(row, col));
-                if (piece != null && piece.getColor() == color) {
-                    Position from = new Position(row, col);
-                    for (int destRow = 0; destRow < 9; destRow++) {
-                        for (int destCol = 0; destCol < 9; destCol++) {
-                            Position to = new Position(destRow, destCol);
-                            if (from.equals(to)) {
-                                continue;
-                            }
-                            if (piece.isValidMove(from, to, board)) {
-                                ShogiPiece targetPiece = board.getPiece(to);
-                                if (targetPiece != null && targetPiece.getColor() == color) {
-                                    continue;
-                                }
-                                return true;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        return false;
-    }
+
+
 
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {

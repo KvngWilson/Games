@@ -5,7 +5,6 @@ import Chess.Color;
 import Chess.Position;
 
 public class Rook extends Piece {
-    private boolean hasMoved = false;
 
     public Rook(Color color) {
         super(color);
@@ -13,6 +12,7 @@ public class Rook extends Piece {
 
     @Override
     public boolean isValidMove(Position from, Position to, Board board) {
+        if (from.equals(to)) return false;
         int rowDiff = to.getRow() - from.getRow();
         int colDiff = to.getCol() - from.getCol();
 
@@ -38,7 +38,6 @@ public class Rook extends Piece {
 
         Piece target = board.getPiece(to);
         if (target == null || target.getColor() != this.color) {
-            hasMoved = true;
             return true;
         }
         return false;
@@ -49,7 +48,4 @@ public class Rook extends Piece {
         return (color == Color.WHITE) ? '♖' : '♜';
     }
 
-    public boolean hasMoved() {
-        return hasMoved;
-    }
 }

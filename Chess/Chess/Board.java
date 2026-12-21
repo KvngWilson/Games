@@ -258,6 +258,59 @@ public class Board {
                 + " " + halfmoveClock + " " + fullmoveNumber;
     }
 
+    /** Loads a syntactically valid six-field FEN; not a proof of historical reachability. */
+    public static Board fromFEN(String fen) {
+        String[] fields = java.util.Objects.requireNonNull(fen).trim().split("\\s+");
+        if (fields.length != 6) throw new IllegalArgumentException("Expected six FEN fields");
+        Board board = new Board(true);
+        String[] ranks = fields[0].split("/", -1);
+        if (ranks.length != 8) throw new IllegalArgumentException("Expected eight ranks");
+        int whiteKings=0, blackKings=0;
+        for(int r=0;r<8;r++) {
+            int c=0;
+            for(char ch:ranks[r].toCharArray()) {
+                if(ch>='1' && ch<='8') { c+=ch-'0'; continue; }
+                if(c>=8) throw new IllegalArgumentException("Rank overflow");
+                Color color=Character.isUpperCase(ch)?Color.WHITE:Color.BLACK;
+                Piece piece=switch(Character.toLowerCase(ch)) {
+                    case 'p' -> new Pawn(color); case 'r' -> new Rook(color); case 'n' -> new Knight(color);
+                    case 'b' -> new Bishop(color); case 'q' -> new Queen(color); case 'k' -> new King(color);
+                    default -> throw new IllegalArgumentException("Unknown FEN piece");
+                };
+                if(piece instanceof King) { if(color==Color.WHITE) whiteKings++; else blackKings++; }
+                if(piece instanceof Pawn && (r==0||r==7)) throw new IllegalArgumentException("Pawn on promotion rank");
+                board.squares[r][c++]=piece;
+            }
+            if(c!=8) throw new IllegalArgumentException("Rank width");
+        }
+        if(whiteKings!=1||blackKings!=1) throw new IllegalArgumentException("Expected one king per side");
+        board.sideToMove=switch(fields[1]) { case "w" -> Color.WHITE; case "b" -> Color.BLACK; default -> throw new IllegalArgumentException("Invalid side"); };
+        if(!fields[2].matches("-|K?Q?k?q?")) throw new IllegalArgumentException("Invalid castling rights");
+        for(int r=0;r<8;r++) for(int c=0;c<8;c++) {
+            Piece piece=board.squares[r][c]; if(piece==null) continue;
+            boolean white=piece.getColor()==Color.WHITE;
+            int home=white?7:0;
+            if(piece instanceof King && !(r==home&&c==4&&(fields[2].contains(white?"K":"k")||fields[2].contains(white?"Q":"q")))) piece.markMoved();
+            if(piece instanceof Rook && !(r==home&&((c==0&&fields[2].contains(white?"Q":"q"))||(c==7&&fields[2].contains(white?"K":"k"))))) piece.markMoved();
+            if(piece instanceof Pawn && r!=(white?6:1)) piece.markMoved();
+        }
+        if(!board.castlingRights().equals(fields[2])) throw new IllegalArgumentException("Castling rights inconsistent with pieces");
+        if(!fields[3].equals("-")) {
+            if(!fields[3].matches("[a-h][36]")) throw new IllegalArgumentException("Invalid en passant target");
+            Position target=new Position(fields[3]);
+            int row=board.sideToMove==Color.WHITE?2:5;
+            Piece pawn=board.squares[row+(board.sideToMove==Color.WHITE?1:-1)][target.getCol()];
+            if(target.getRow()!=row || !board.isEmpty(target) || !(pawn instanceof Pawn) || pawn.getColor()==board.sideToMove) throw new IllegalArgumentException("Inconsistent en passant target");
+            board.enPassantTarget=target;
+        }
+        if(!fields[4].matches("[0-9]+")||!fields[5].matches("[0-9]+")) throw new IllegalArgumentException("Invalid FEN counters");
+        board.halfmoveClock=Integer.parseInt(fields[4]); board.fullmoveNumber=Integer.parseInt(fields[5]);
+        if(board.fullmoveNumber<1) throw new IllegalArgumentException("Invalid fullmove number");
+        return board;
+    }
+
+    public Color getSideToMove() { return sideToMove; }
+
     private String castlingRights() {
         StringBuilder rights = new StringBuilder();
         for (Color color : new Color[] {Color.WHITE, Color.BLACK}) {

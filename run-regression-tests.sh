@@ -16,3 +16,5 @@ java -cp "$classes" EngineRegression "$PWD/tests/regression/silent-engine.sh"
 java -cp "$classes" RulesRegression
 
 java -cp "$classes" SessionRegression
+
+java -cp "$classes" FormatRegression

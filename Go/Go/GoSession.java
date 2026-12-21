@@ -10,14 +10,16 @@ public final class GoSession implements GameSession<Board, GoSession.Action, Boa
     public record Resign() implements Action {}
     public record Turn(Stone color, Action action) {}
     private final Board board;
+    private final Board.KoRule koRule;
     private final List<Turn> history = new ArrayList<>();
     private Stone next=Stone.BLACK;
     private int passes;
     private boolean finished;
     private Stone resigned;
     public GoSession(int size) { this(size, Board.KoRule.SIMPLE); }
-    public GoSession(int size, Board.KoRule koRule) { board=new Board(size,koRule); }
+    public GoSession(int size, Board.KoRule koRule) { this.koRule=koRule; board=new Board(size,koRule); }
     @Override public Board snapshot() { return board.copy(); }
+    public Board.KoRule koRule() { return koRule; }
     public Stone nextPlayer() { return next; }
     public List<Turn> history() { return List.copyOf(history); }
     public Stone resignedPlayer() { return resigned; }

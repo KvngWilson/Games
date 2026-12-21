@@ -418,39 +418,7 @@ public class ShogiGUI extends JFrame {
     }
 
     private String buildCurrentSfen() {
-        String boardSfen = board.toSFEN();
-        String side = (currentPlayer.getColor() == Color.BLACK) ? "b" : "w";
-        String hands = buildHandSfen();
-        int moveNumber = Math.max(1, moveHistory.getTotalMoves() + 1);
-        return boardSfen + " " + side + " " + hands + " " + moveNumber;
-    }
-
-    private String buildHandSfen() {
-        Map<String, Integer> senteHand = sente.getHandCounts();
-        Map<String, Integer> goteHand = gote.getHandCounts();
-
-        StringBuilder sb = new StringBuilder();
-        appendHandPieces(sb, senteHand, true);
-        appendHandPieces(sb, goteHand, false);
-
-        if (sb.length() == 0) {
-            return "-";
-        }
-        return sb.toString();
-    }
-
-    private void appendHandPieces(StringBuilder sb, Map<String, Integer> hand, boolean senteSide) {
-        String[] order = new String[] {"R", "B", "G", "S", "N", "L", "P"};
-        for (String piece : order) {
-            Integer count = hand.get(piece);
-            if (count != null && count > 0) {
-                String symbol = senteSide ? piece : piece.toLowerCase();
-                if (count > 1) {
-                    sb.append(count);
-                }
-                sb.append(symbol);
-            }
-        }
+        return SfenCodec.encode(board,sente,gote,currentPlayer.getColor(),moveHistory.getTotalMoves()+1);
     }
 
     private String formatEval(int cp) {

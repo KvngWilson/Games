@@ -109,7 +109,6 @@ public abstract class UCIEngine implements GameEngine {
             initialized = false;
             if (transport != null) transport.close();
             throw new java.io.UncheckedIOException(e); // Do not continue a failed exchange
-            // System.err.println("Failed to send command: " + e.getMessage());
         }
     }
 

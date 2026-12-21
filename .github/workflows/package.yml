@@ -1,0 +1,44 @@
+name: Package Games
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: bash run-regression-tests.sh
+      - run: mvn -B -ntp clean verify
+  package:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: bash scripts/package-release.sh --app-image
+        shell: bash
+      - name: Archive app image (preserve executable bits and links)
+        shell: bash
+        run: tar -czf games-${{ runner.os }}.tar.gz -C dist .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: games-${{ runner.os }}
+          path: games-${{ runner.os }}.tar.gz
+          if-no-files-found: error

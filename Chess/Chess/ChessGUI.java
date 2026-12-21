@@ -54,6 +54,8 @@ public class ChessGUI extends JFrame {
     private GameTimer gameTimer;
     private DrawChecker drawChecker;
     private ChessEngine engine;
+    private javax.swing.SwingWorker<Integer,Void> evaluationWorker;
+    private String pendingFen;
     private OpeningBook openingBook;
     private GameAnalysis gameAnalysis;
     private RatingSystem ratingSystem;
@@ -82,6 +84,12 @@ public class ChessGUI extends JFrame {
 
         setTitle("Java Chess v3.0");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override public void windowClosing(java.awt.event.WindowEvent event) {
+                if (evaluationWorker != null) evaluationWorker.cancel(true);
+                if (engine != null) engine.shutdown();
+            }
+        });
         setLayout(new BorderLayout(10, 10));
 
         // Initialize game features
@@ -464,6 +472,28 @@ public class ChessGUI extends JFrame {
         }
     }
     
+    private void requestEvaluation(String fen) {
+        pendingFen = fen;
+        if (evaluationWorker != null) return;
+        final String requested = pendingFen;
+        pendingFen = null;
+        engineEvalLabel.setText("Engine: analyzing...");
+        evaluationWorker = new javax.swing.SwingWorker<>() {
+            @Override protected Integer doInBackground() throws Exception { return engine.evaluatePosition(requested); }
+            @Override protected void done() {
+                try {
+                    int score = get();
+                    if (requested.equals(board.getFEN())) engineEvalLabel.setText("Engine: " + (score >= 0 ? "+" : "") + score / 100.0);
+                } catch (Exception ex) { engineEvalLabel.setText("Engine: error"); }
+                finally {
+                    evaluationWorker = null;
+                    if (pendingFen != null && engine.isEngineReady()) requestEvaluation(pendingFen);
+                }
+            }
+        };
+        evaluationWorker.execute();
+    }
+
     private void refreshDisplay() {
         // Update ratings
         whiteRatingLabel.setText(whiteProfile.getPlayerName() + ": " + whiteProfile.getEloRating());
@@ -476,15 +506,8 @@ public class ChessGUI extends JFrame {
         
         // Update engine evaluation if available
         if (engine != null) {
-            try {
-                String fen = board.getFEN();
-                int score = engine.evaluatePosition(fen);
-                String eval = (score >= 0 ? "+" : "") + (score / 100.0) + " ♔";
-                engineEvalLabel.setText("Engine: " + eval);
-            } catch (Exception e) {
-                engineEvalLabel.setText("Engine: error");
-            }
-            
+            requestEvaluation(board.getFEN());
+
             // Update opening name if available
             if (openingBook != null && moveHistory.getTotalMoves() > 0) {
                 try {

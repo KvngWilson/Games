@@ -44,6 +44,8 @@ public class ShogiGUI extends JFrame {
     private ShogiEngine engine;
     private ShogiAnalysis analysis;
     private boolean engineAvailable;
+    private SwingWorker<ShogiAnalysis.PositionAnalysis,Void> evaluationWorker;
+    private String pendingSfen;
     
     private static final int CELL_SIZE = 50;
     private static final int MARGIN = 20;
@@ -172,6 +174,7 @@ public class ShogiGUI extends JFrame {
         addWindowListener(new java.awt.event.WindowAdapter() {
             @Override
             public void windowClosing(java.awt.event.WindowEvent e) {
+                if (evaluationWorker != null) evaluationWorker.cancel(true);
                 if (engineAvailable && engine != null) {
                     engine.shutdown();
                 }
@@ -384,8 +387,36 @@ public class ShogiGUI extends JFrame {
 
         // Update engine analysis
         if (engineAvailable) {
-            String sfen = buildCurrentSfen();
-            ShogiAnalysis.PositionAnalysis positionAnalysis = analysis.analyzePosition(sfen);
+            requestEvaluation(buildCurrentSfen());
+        } else {
+            engineStatusLabel.setText("Engine: Disabled");
+            engineEvalLabel.setText("Eval: --");
+            engineBestMoveLabel.setText("Best: --");
+            engineArea.setText("Install a USI engine (e.g., Apery) to enable analysis.");
+        }
+    }
+
+    private void requestEvaluation(String sfen) {
+        pendingSfen = sfen;
+        if (evaluationWorker != null) return;
+        final String requested = pendingSfen;
+        pendingSfen = null;
+        engineEvalLabel.setText("Eval: analyzing...");
+        evaluationWorker = new SwingWorker<>() {
+            @Override protected ShogiAnalysis.PositionAnalysis doInBackground() { return analysis.analyzePosition(requested); }
+            @Override protected void done() {
+                try { if (requested.equals(buildCurrentSfen())) renderEvaluation(get()); }
+                catch (Exception ex) { engineEvalLabel.setText("Eval: error"); }
+                finally {
+                    evaluationWorker = null;
+                    if (pendingSfen != null && engine.isInitialized()) requestEvaluation(pendingSfen);
+                }
+            }
+        };
+        evaluationWorker.execute();
+    }
+
+    private void renderEvaluation(ShogiAnalysis.PositionAnalysis positionAnalysis) {
             if (positionAnalysis != null) {
                 engineEvalLabel.setText("Eval: " + formatEval(positionAnalysis.scoreCP));
                 engineBestMoveLabel.setText("Best: " + safeMove(positionAnalysis.bestMove));
@@ -409,12 +440,6 @@ public class ShogiGUI extends JFrame {
                 engineBestMoveLabel.setText("Best: --");
                 engineArea.setText("Engine unavailable");
             }
-        } else {
-            engineStatusLabel.setText("Engine: Disabled");
-            engineEvalLabel.setText("Eval: --");
-            engineBestMoveLabel.setText("Best: --");
-            engineArea.setText("Install a USI engine (e.g., Apery) to enable analysis.");
-        }
     }
 
     private String buildCurrentSfen() {

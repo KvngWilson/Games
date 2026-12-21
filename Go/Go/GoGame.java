@@ -31,8 +31,10 @@ public class GoGame {
     }
     
     public void start() {
-        Scanner scanner = new Scanner(System.in);
-        
+        start(new Scanner(System.in));
+    }
+
+    private void start(Scanner scanner) {
         System.out.println("====================");
         System.out.println("    JAVA GO GAME");
         System.out.println("====================");
@@ -80,7 +82,7 @@ public class GoGame {
             try {
                 // Parse move input (e.g., "D4" or "4,4")
                 Position movePos;
-                if (input.matches("[A-T][1-9][0-9]?")) {
+                if (input.matches("[A-HJ-T][1-9][0-9]?")) {
                     // Letter-number format (e.g., D4)
                     char colChar = input.charAt(0);
                     int col = colChar - 'A';
@@ -186,7 +188,8 @@ public class GoGame {
             }
             
             GoGame game = new GoGame(size);
-            game.start();
+            scanner.nextLine();
+            game.start(scanner);
         } finally {
             scanner.close();
         }

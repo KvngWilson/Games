@@ -15,6 +15,7 @@ public class ShogiGUI extends JFrame {
     private Player gote;
     private Player currentPlayer;
     private boolean gameOver;
+    private final RepetitionTracker repetitions = new RepetitionTracker();
 
     private BoardPanel boardPanel;
     private Position selected;
@@ -76,6 +77,7 @@ public class ShogiGUI extends JFrame {
         }
         
         board.setupInitialPosition();
+        repetitions.record(board, sente, gote, Color.BLACK);
 
         setTitle("Shogi v2.0");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -673,6 +675,7 @@ public class ShogiGUI extends JFrame {
             timerUpdateThread.stop();
         } else {
             switchPlayer();
+            if (gameOver) { refreshDisplay(); return; }
             gameTimer.start(currentPlayer.getColor());
             setStatus(currentPlayer.getColor() + "'s turn");
         }
@@ -750,6 +753,18 @@ public class ShogiGUI extends JFrame {
 
     private void switchPlayer() {
         currentPlayer = (currentPlayer == sente) ? gote : sente;
+        RepetitionTracker.Outcome repetition = repetitions.record(board, sente, gote, currentPlayer.getColor());
+        if (repetition != RepetitionTracker.Outcome.ONGOING) {
+            gameOver = true;
+            String message = switch (repetition) {
+                case DRAW -> "Draw by fourfold repetition";
+                case BLACK_LOSES -> "Black loses by perpetual check";
+                case WHITE_LOSES -> "White loses by perpetual check";
+                default -> throw new IllegalStateException();
+            };
+            setStatus(message);
+            timerUpdateThread.stop();
+        }
     }
 
     private boolean isCheckmate(Color color) {

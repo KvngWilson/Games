@@ -129,8 +129,9 @@ public class GoGUI extends JFrame {
         int blackTerritory = countTerritory(Stone.BLACK);
         int whiteTerritory = countTerritory(Stone.WHITE);
         
-        double blackScore = blackTerritory + board.getCaptures(Stone.BLACK);
-        double whiteScore = whiteTerritory + board.getCaptures(Stone.WHITE) + 6.5;
+        Board.Score score = board.score(Board.ScoringRule.TERRITORY, 6.5, java.util.Set.of());
+        double blackScore = score.black();
+        double whiteScore = score.white();
         
         String message = "Both players passed. Game over!\n\n" +
                         "Final Score:\n" +

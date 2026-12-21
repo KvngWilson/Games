@@ -549,51 +549,21 @@ public class ChessGUI extends JFrame {
             return false;
         }
 
-        if (board.movePiece(from, to)) {
-            if (piece instanceof Pawn) {
-                Pawn pawn = (Pawn) piece;
-                if (pawn.shouldPromote(to)) {
-                    promotePawn(to);
-                }
-            }
+        if (!board.isLegalMove(from, to)) return false;
+        Board.Promotion promotion = piece instanceof Pawn pawn && pawn.shouldPromote(to) ? choosePromotion() : Board.Promotion.QUEEN;
+        if (board.movePiece(from, to, promotion)) {
             return true;
         }
 
         return false;
     }
 
-    private void promotePawn(Position position) {
-        String[] options = { "Q", "R", "B", "N" };
-        int choice = JOptionPane.showOptionDialog(
-                this,
-                "Promote pawn to:",
-                "Pawn Promotion",
-                JOptionPane.DEFAULT_OPTION,
-                JOptionPane.QUESTION_MESSAGE,
-                null,
-                options,
-                options[0]
-        );
-
-        Piece newPiece;
-        switch (choice) {
-            case 1:
-                newPiece = new Rook(currentPlayer.getColor());
-                break;
-            case 2:
-                newPiece = new Bishop(currentPlayer.getColor());
-                break;
-            case 3:
-                newPiece = new Knight(currentPlayer.getColor());
-                break;
-            case 0:
-            default:
-                newPiece = new Queen(currentPlayer.getColor());
-                break;
-        }
-
-        newPiece.markMoved();
-        board.setPieceAt(position, newPiece);
+    private Board.Promotion choosePromotion() {
+        String[] options = {"Q", "R", "B", "N"};
+        int choice = JOptionPane.showOptionDialog(this, "Promote pawn to:", "Pawn Promotion",
+            JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, options, options[0]);
+        return switch (choice) { case 1 -> Board.Promotion.ROOK; case 2 -> Board.Promotion.BISHOP;
+            case 3 -> Board.Promotion.KNIGHT; default -> Board.Promotion.QUEEN; };
     }
 
     private void switchPlayer() {

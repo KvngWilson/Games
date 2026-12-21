@@ -148,8 +148,9 @@ public class GoGame {
         int blackTerritory = countTerritory(Stone.BLACK);
         int whiteTerritory = countTerritory(Stone.WHITE);
         
-        double blackScore = blackTerritory + board.getCaptures(Stone.BLACK);
-        double whiteScore = whiteTerritory + board.getCaptures(Stone.WHITE) + 6.5; // Komi
+        Board.Score score = board.score(Board.ScoringRule.TERRITORY, 6.5, java.util.Set.of());
+        double blackScore = score.black();
+        double whiteScore = score.white(); // Komi
         
         System.out.println("\nFinal Score:");
         System.out.println("Black: " + blackScore + " (territory: " + blackTerritory + 

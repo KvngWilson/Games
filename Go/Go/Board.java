@@ -15,8 +15,19 @@ public class Board {
     private int blackCaptures;
     private int whiteCaptures;
     private Position koPoint;
+    public enum KoRule { SIMPLE, POSITIONAL_SUPERKO }
+    public enum ScoringRule { TERRITORY, AREA }
+    private final KoRule koRule;
+    private final Set<String> history = new HashSet<>();
+    public record Score(double black, double white) {}
     
     public Board(int size) {
+        this(size, KoRule.SIMPLE);
+    }
+
+    public Board(int size, KoRule koRule) {
+        if (size < 1 || size > 25) throw new IllegalArgumentException("Unsupported board size");
+        this.koRule = java.util.Objects.requireNonNull(koRule);
         this.size = size;
         grid = new Stone[size][size];
         blackCaptures = 0;
@@ -142,7 +153,7 @@ public class Board {
         return group;
     }
 
-    public enum MoveResult { OK, INVALID, OCCUPIED, KO, SUICIDE }
+    public enum MoveResult { OK, INVALID, OCCUPIED, KO, SUPERKO, SUICIDE }
 
     public MoveResult play(Position pos, Stone color) {
         if (pos == null || color == null || color == Stone.EMPTY || !isValidPosition(pos)) return MoveResult.INVALID;
@@ -165,11 +176,40 @@ public class Board {
         if (liberties.isEmpty()) return MoveResult.SUICIDE;
         next.koPoint = captured.size() == 1 && own.size() == 1 && liberties.size() == 1
                 ? captured.iterator().next() : null;
+        String previous = positionKey();
+        String resulting = next.positionKey();
+        if (koRule == KoRule.POSITIONAL_SUPERKO && (history.contains(resulting) || previous.equals(resulting))) return MoveResult.SUPERKO;
+        history.add(previous); history.add(resulting);
         grid = next.grid;
         blackCaptures = next.blackCaptures;
         whiteCaptures = next.whiteCaptures;
         koPoint = next.koPoint;
         return MoveResult.OK;
+    }
+
+    public String positionKey() {
+        StringBuilder key = new StringBuilder(size * size);
+        for (Stone[] row : grid) for (Stone stone : row) key.append((char) ('0' + stone.ordinal()));
+        return key.toString();
+    }
+
+    /** Dead intersections must be jointly agreed; entire connected groups are removed. */
+    public Score score(ScoringRule rule, double komi, Set<Position> agreedDead) {
+        java.util.Objects.requireNonNull(rule);
+        if (!Double.isFinite(komi)) throw new IllegalArgumentException("Invalid komi");
+        Board b = copy();
+        Set<Position> dead = new HashSet<>();
+        for (Position p : agreedDead) {
+            if (p == null || !isValidPosition(p) || isEmpty(p)) throw new IllegalArgumentException("Invalid dead stone");
+            dead.addAll(findGroup(p));
+        }
+        for (Position p : dead) { b.incrementCaptures(b.getStoneAt(p).opposite()); b.removeStone(p); }
+        double black = b.countTerritory(Stone.BLACK), white = b.countTerritory(Stone.WHITE) + komi;
+        if (rule == ScoringRule.TERRITORY) { black += b.blackCaptures; white += b.whiteCaptures; }
+        else for (Stone[] row : b.grid) for (Stone stone : row) {
+            if (stone == Stone.BLACK) black++; else if (stone == Stone.WHITE) white++;
+        }
+        return new Score(black, white);
     }
 
     public Position getKoPoint() { return koPoint; }
@@ -249,7 +289,8 @@ public class Board {
     }
     
     public Board copy() {
-        Board copy = new Board(size);
+        Board copy = new Board(size, koRule);
+        copy.history.addAll(history);
         copy.koPoint = koPoint;
         copy.blackCaptures = this.blackCaptures;
         copy.whiteCaptures = this.whiteCaptures;

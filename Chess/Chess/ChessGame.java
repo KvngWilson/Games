@@ -224,18 +224,13 @@ public class ChessGame {
         // Capture opponent's piece if present
         Piece capturedPiece = board.getCapturedPiece(from, to);
 
-        if (board.movePiece(from, to)) {
+        if (!board.isLegalMove(from, to)) return false;
+        Board.Promotion promotion = piece instanceof Pawn pawn && pawn.shouldPromote(to) ? choosePromotion() : Board.Promotion.QUEEN;
+        if (board.movePiece(from, to, promotion)) {
             // Create move record
             Move move = new Move(from, to, piece, capturedPiece);
             moveHistory.addMove(move);
             
-            // Handle pawn promotion
-            if (piece instanceof Pawn) {
-                Pawn pawn = (Pawn) piece;
-                if (pawn.shouldPromote(to)) {
-                    promotePawn(to);
-                }
-            }
             
             // Update draw checker with new position
             String currentBoardFEN = board.getFEN();
@@ -248,31 +243,12 @@ public class ChessGame {
         return false;
     }
 
-    private void promotePawn(Position position) {
+    private Board.Promotion choosePromotion() {
         System.out.print("Promote pawn to (Q/R/B/N): ");
-        String choice = scanner.nextLine().toUpperCase();
-
-        Piece newPiece = null;
-        switch (choice) {
-            case "Q":
-                newPiece = new Queen(currentPlayer.getColor());
-                break;
-            case "R":
-                newPiece = new Rook(currentPlayer.getColor());
-                break;
-            case "B":
-                newPiece = new Bishop(currentPlayer.getColor());
-                break;
-            case "N":
-                newPiece = new Knight(currentPlayer.getColor());
-                break;
-            default:
-                System.out.println("Invalid choice, promoting to Queen by default");
-                newPiece = new Queen(currentPlayer.getColor());
-        }
-
-        newPiece.markMoved();
-        board.setPieceAt(position, newPiece);
+        return switch (scanner.nextLine().trim().toUpperCase(java.util.Locale.ROOT)) {
+            case "R" -> Board.Promotion.ROOK; case "B" -> Board.Promotion.BISHOP;
+            case "N" -> Board.Promotion.KNIGHT; default -> Board.Promotion.QUEEN;
+        };
     }
 
     private void switchPlayer() {

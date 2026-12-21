@@ -94,8 +94,23 @@ public class Board {
     }
 
     public boolean movePiece(Position from, Position to) {
-        if (!isLegalMove(from, to)) return false;
+        return movePiece(from, to, Promotion.QUEEN);
+    }
+
+    public enum Promotion { QUEEN, ROOK, BISHOP, KNIGHT }
+    public boolean movePiece(Position from, Position to, Promotion promotion) {
+        if (promotion == null || !isLegalMove(from, to)) return false;
+        Piece moving = getPieceAt(from);
         applyUnchecked(from, to);
+        if (moving instanceof Pawn pawn && pawn.shouldPromote(to)) {
+            Piece promoted = switch (promotion) {
+                case QUEEN -> new Queen(moving.getColor());
+                case ROOK -> new Rook(moving.getColor());
+                case BISHOP -> new Bishop(moving.getColor());
+                case KNIGHT -> new Knight(moving.getColor());
+            };
+            promoted.markMoved(); setPieceAt(to, promoted);
+        }
         return true;
     }
 

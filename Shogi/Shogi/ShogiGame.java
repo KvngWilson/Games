@@ -11,6 +11,7 @@ public class ShogiGame {
     private Player gote; // Second player (white pieces)
     private Player currentPlayer;
     private boolean gameOver;
+    private final RepetitionTracker repetitions = new RepetitionTracker();
     private Scanner scanner;
 
     public ShogiGame() {
@@ -24,6 +25,7 @@ public class ShogiGame {
         currentPlayer = sente;
         gameOver = false;
         board.setupInitialPosition();
+        repetitions.record(board, sente, gote, Color.BLACK);
     }
 
     public void start() {
@@ -220,6 +222,17 @@ public class ShogiGame {
 
     private void switchPlayer() {
         currentPlayer = (currentPlayer == sente) ? gote : sente;
+        RepetitionTracker.Outcome repetition = repetitions.record(board, sente, gote, currentPlayer.getColor());
+        if (repetition != RepetitionTracker.Outcome.ONGOING) {
+            gameOver = true;
+            String message = switch (repetition) {
+                case DRAW -> "Draw by fourfold repetition";
+                case BLACK_LOSES -> "Black loses by perpetual check";
+                case WHITE_LOSES -> "White loses by perpetual check";
+                default -> throw new IllegalStateException();
+            };
+            System.out.println(message);
+        }
     }
 
     private Player getOpponent(Player player) {

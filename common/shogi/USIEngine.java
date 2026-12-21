@@ -8,9 +8,7 @@ import java.io.*;
  * Wraps USI protocol for shogi engines like Apery
  */
 public abstract class USIEngine implements GameEngine {
-    protected Process engineProcess;
-    protected BufferedReader reader;
-    protected BufferedWriter writer;
+    protected common.EngineTransport transport;
     protected String enginePath;
     protected String engineName;
     protected int searchDepth;
@@ -28,15 +26,14 @@ public abstract class USIEngine implements GameEngine {
 
     @Override
     public boolean initialize() {
+        shutdown();
         try {
-            engineProcess = new ProcessBuilder(enginePath).start();
-            reader = new BufferedReader(new InputStreamReader(engineProcess.getInputStream()));
-            writer = new BufferedWriter(new OutputStreamWriter(engineProcess.getOutputStream()));
+            transport = new common.EngineTransport(enginePath);
 
             // Send USI command
             sendCommand("usi");
             String line;
-            while ((line = reader.readLine()) != null) {
+            while ((line = transport.readLine()) != null) {
                 if (line.contains("id name")) {
                     engineName = line.substring(8).trim();
                 }
@@ -50,13 +47,15 @@ public abstract class USIEngine implements GameEngine {
             sendCommand("setoption name USI_Threads value " + threads);
             sendCommand("isready");
             
-            while ((line = reader.readLine()) != null) {
+            while ((line = transport.readLine()) != null) {
                 if (line.equals("readyok")) {
                     initialized = true;
                     return true;
                 }
             }
-        } catch (IOException e) {
+        } catch (IOException | java.io.UncheckedIOException e) {
+            if (transport != null) transport.close();
+            initialized = false;
             System.err.println("Failed to initialize engine: " + e.getMessage());
             return false;
         }
@@ -64,21 +63,14 @@ public abstract class USIEngine implements GameEngine {
     }
 
     @Override
-    public void shutdown() {
-        if (engineProcess != null) {
-            try {
-                sendCommand("quit");
-                engineProcess.waitFor();
-            } catch (Exception e) {
-                engineProcess.destroy();
-            }
-        }
+    public synchronized void shutdown() {
         initialized = false;
+        if (transport != null) transport.close();
     }
 
     @Override
     public boolean isReady() {
-        return initialized && engineProcess != null && engineProcess.isAlive();
+        return initialized && transport != null && transport.isAlive();
     }
 
     @Override
@@ -112,10 +104,12 @@ public abstract class USIEngine implements GameEngine {
      */
     protected void sendCommand(String command) {
         try {
-            writer.write(command + "\n");
-            writer.flush();
+            transport.send(command);
         } catch (IOException e) {
-            System.err.println("Failed to send command: " + e.getMessage());
+            initialized = false;
+            if (transport != null) transport.close();
+            throw new java.io.UncheckedIOException(e); // Do not continue a failed exchange
+            // System.err.println("Failed to send command: " + e.getMessage());
         }
     }
 
@@ -125,7 +119,7 @@ public abstract class USIEngine implements GameEngine {
     protected String readUntil(String terminator) throws IOException {
         StringBuilder response = new StringBuilder();
         String line;
-        while ((line = reader.readLine()) != null) {
+        while ((line = transport.readLine()) != null) {
             response.append(line).append("\n");
             if (line.startsWith(terminator)) {
                 break;

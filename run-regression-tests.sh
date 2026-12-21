@@ -10,3 +10,5 @@ javac -encoding UTF-8 -d "$classes" common/*.java common/{chess,shogi,go}/*.java
 java -cp "$classes" RegressionSuite "$PWD/tests/regression/fake-stockfish.sh"
 
 java -cp "$classes" ClockRegression
+
+java -cp "$classes" EngineRegression "$PWD/tests/regression/silent-engine.sh"

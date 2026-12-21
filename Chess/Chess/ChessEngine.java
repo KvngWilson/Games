@@ -8,9 +8,7 @@ import java.util.concurrent.*;
  * Interface to Stockfish chess engine for move evaluation and analysis
  */
 public class ChessEngine {
-    private Process engineProcess;
-    private BufferedWriter engineInput;
-    private BufferedReader engineOutput;
+    private common.EngineTransport transport;
     private int skillLevel; // 0-20 (default 20 = maximum strength)
     private int searchDepth; // How deep to analyze (default 20)
     private long timePerMove; // Milliseconds per move (default 5000)
@@ -35,15 +33,8 @@ public class ChessEngine {
     private void initializeEngine() throws IOException {
         try {
             // Start Stockfish process
-            ProcessBuilder pb = new ProcessBuilder(System.getProperty("games.stockfish.path", STOCKFISH_PATH));
-            pb.redirectError(ProcessBuilder.Redirect.DISCARD);
-            engineProcess = pb.start();
-            
-            engineInput = new BufferedWriter(
-                new OutputStreamWriter(engineProcess.getOutputStream()));
-            engineOutput = new BufferedReader(
-                new InputStreamReader(engineProcess.getInputStream()));
-            
+            transport = new common.EngineTransport(System.getProperty("games.stockfish.path", STOCKFISH_PATH));
+
             // Send UCI command to initialize
             sendCommand("uci");
             waitForResponse("uciok");
@@ -58,7 +49,7 @@ public class ChessEngine {
             
             isReady = true;
         } catch (IOException e) {
-            if (engineProcess != null) engineProcess.destroyForcibly();
+            if (transport != null) transport.close();
             System.err.println("Failed to start Stockfish engine: " + e.getMessage());
             throw e;
         }
@@ -82,12 +73,7 @@ public class ChessEngine {
      * Send command to engine
      */
     private void sendCommand(String command) throws IOException {
-        if (engineInput == null || engineProcess == null || !engineProcess.isAlive()) {
-            throw new IOException("Engine process not running");
-        }
-        engineInput.write(command);
-        engineInput.newLine();
-        engineInput.flush();
+        transport.send(command);
     }
     
     /**
@@ -95,7 +81,7 @@ public class ChessEngine {
      */
     private void waitForResponse(String expectedLine) throws IOException {
         String line;
-        while ((line = engineOutput.readLine()) != null) {
+        while ((line = transport.readLine()) != null) {
             if (line.equals(expectedLine)) {
                 return;
             }
@@ -106,7 +92,7 @@ public class ChessEngine {
     /**
      * Get best move for a position
      */
-    public String getBestMove(String fen) throws IOException {
+    public synchronized String getBestMove(String fen) throws IOException {
         if (!isReady) {
             throw new IOException("Engine not initialized");
         }
@@ -120,7 +106,7 @@ public class ChessEngine {
         // Parse response
         String bestMove = null;
         String line;
-        while ((line = engineOutput.readLine()) != null) {
+        while ((line = transport.readLine()) != null) {
             if (line.startsWith("bestmove")) {
                 String[] parts = line.split(" ");
                 if (parts.length >= 2) {
@@ -136,7 +122,7 @@ public class ChessEngine {
     /**
      * Get best move with time control
      */
-    public String getBestMoveWithTime(String fen) throws IOException {
+    public synchronized String getBestMoveWithTime(String fen) throws IOException {
         if (!isReady) {
             throw new IOException("Engine not initialized");
         }
@@ -150,7 +136,7 @@ public class ChessEngine {
         // Parse response
         String bestMove = null;
         String line;
-        while ((line = engineOutput.readLine()) != null) {
+        while ((line = transport.readLine()) != null) {
             if (line.startsWith("bestmove")) {
                 String[] parts = line.split(" ");
                 if (parts.length >= 2) {
@@ -166,7 +152,7 @@ public class ChessEngine {
     /**
      * Evaluate position (get centipawn score)
      */
-    public int evaluatePosition(String fen) throws IOException {
+    public synchronized int evaluatePosition(String fen) throws IOException {
         if (!isReady) {
             throw new IOException("Engine not initialized");
         }
@@ -180,7 +166,7 @@ public class ChessEngine {
         // Parse response for score
         int score = 0;
         String line;
-        while ((line = engineOutput.readLine()) != null) {
+        while ((line = transport.readLine()) != null) {
             if (line.contains("score cp")) {
                 // Parse: info depth 20 seldepth 25 multipv 1 score cp 45 nodes 1000000 nps 50000000 time 20 pv e2e4
                 String[] parts = line.split(" ");
@@ -201,7 +187,7 @@ public class ChessEngine {
     /**
      * Analyze position with depth and return detailed stats
      */
-    public AnalysisResult analyzePosition(String fen, int depth) throws IOException {
+    public synchronized AnalysisResult analyzePosition(String fen, int depth) throws IOException {
         if (!isReady) {
             throw new IOException("Engine not initialized");
         }
@@ -214,7 +200,7 @@ public class ChessEngine {
         sendCommand("go depth " + depth);
         
         String line;
-        while ((line = engineOutput.readLine()) != null) {
+        while ((line = transport.readLine()) != null) {
             // Parse info lines
             if (line.startsWith("info")) {
                 parseInfoLine(line, result);
@@ -277,7 +263,7 @@ public class ChessEngine {
     /**
      * Set skill level (0-20)
      */
-    public void setSkillLevel(int level) throws IOException {
+    public synchronized void setSkillLevel(int level) throws IOException {
         if (level < 0 || level > 20) {
             throw new IllegalArgumentException("Skill level must be 0-20");
         }
@@ -288,14 +274,14 @@ public class ChessEngine {
     /**
      * Set search depth
      */
-    public void setSearchDepth(int depth) {
+    public synchronized void setSearchDepth(int depth) {
         this.searchDepth = depth;
     }
     
     /**
      * Set time per move (milliseconds)
      */
-    public void setTimePerMove(long timeMs) {
+    public synchronized void setTimePerMove(long timeMs) {
         this.timePerMove = timeMs;
     }
     
@@ -309,25 +295,16 @@ public class ChessEngine {
     /**
      * Shutdown the engine
      */
-    public void shutdown() {
-        try {
-            if (engineInput != null) {
-                sendCommand("quit");
-            }
-            if (engineProcess != null) {
-                engineProcess.destroy();
-            }
-            isReady = false;
-        } catch (IOException e) {
-            System.err.println("Error shutting down engine: " + e.getMessage());
-        }
+    public synchronized void shutdown() {
+        isReady = false;
+        if (transport != null) transport.close();
     }
     
     /**
      * Check if engine is ready
      */
     public boolean isEngineReady() {
-        return isReady;
+        return isReady && transport != null && transport.isAlive();
     }
     
     /**

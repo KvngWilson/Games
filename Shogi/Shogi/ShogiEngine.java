@@ -8,9 +8,7 @@ import java.io.*;
  * Supports engines like: YaneuraOu, Gikou, Elmo, etc.
  */
 public class ShogiEngine {
-    private Process engineProcess;
-    private BufferedReader engineOutput;
-    private BufferedWriter engineInput;
+    private common.EngineTransport transport;
     private boolean isInitialized;
     private int searchDepth;
     private long timePerMove;
@@ -44,13 +42,8 @@ public class ShogiEngine {
     private void initializeEngine() throws IOException {
         try {
             // Start engine process
-            ProcessBuilder pb = new ProcessBuilder(enginePath);
-            pb.redirectErrorStream(true);
-            engineProcess = pb.start();
-            
-            engineOutput = new BufferedReader(new InputStreamReader(engineProcess.getInputStream()));
-            engineInput = new BufferedWriter(new OutputStreamWriter(engineProcess.getOutputStream()));
-            
+            transport = new common.EngineTransport(enginePath);
+
             // Send USI handshake
             sendRawCommand("usi");
             
@@ -86,6 +79,7 @@ public class ShogiEngine {
             }
             
         } catch (IOException e) {
+            if (transport != null) transport.close();
             System.err.println("Engine not found. Computer play disabled.");
             System.err.println("To enable: Build Apery in ./apery or install another USI engine");
             throw e;
@@ -117,28 +111,28 @@ public class ShogiEngine {
     /**
      * Get best move for given SFEN position
      */
-    public String getBestMove(String sfen) throws IOException {
+    public synchronized String getBestMove(String sfen) throws IOException {
         return getBestMoveWithTime(sfen, timePerMove, byoyomiTime);
     }
     
     /**
      * Get best move with specific time limit
      */
-    public String getBestMoveWithTime(String sfen, long timeMs) throws IOException {
+    public synchronized String getBestMoveWithTime(String sfen, long timeMs) throws IOException {
         return getBestMoveWithTime(sfen, timeMs, byoyomiTime);
     }
 
     /**
      * Get best move with default time control
      */
-    public String getBestMoveWithTime(String sfen) throws IOException {
+    public synchronized String getBestMoveWithTime(String sfen) throws IOException {
         return getBestMoveWithTime(sfen, timePerMove, byoyomiTime);
     }
 
     /**
      * Get best move with time limit and byoyomi
      */
-    public String getBestMoveWithTime(String sfen, long timeMs, long byoyomiMs) throws IOException {
+    public synchronized String getBestMoveWithTime(String sfen, long timeMs, long byoyomiMs) throws IOException {
         if (!isInitialized) {
             throw new IOException("Engine not initialized");
         }
@@ -166,7 +160,7 @@ public class ShogiEngine {
     /**
      * Get best move with depth limit
      */
-    public String getBestMoveWithDepth(String sfen, int depth) throws IOException {
+    public synchronized String getBestMoveWithDepth(String sfen, int depth) throws IOException {
         if (!isInitialized) {
             throw new IOException("Engine not initialized");
         }
@@ -190,7 +184,7 @@ public class ShogiEngine {
     /**
      * Evaluate position (returns score in centipawns, from engine's perspective)
      */
-    public int evaluatePosition(String sfen) throws IOException {
+    public synchronized int evaluatePosition(String sfen) throws IOException {
         if (!isInitialized) {
             return 0;
         }
@@ -241,7 +235,7 @@ public class ShogiEngine {
     /**
      * Analyze position with depth and return detailed stats
      */
-    public AnalysisResult analyzePosition(String sfen, int depth) throws IOException {
+    public synchronized AnalysisResult analyzePosition(String sfen, int depth) throws IOException {
         if (!isInitialized) {
             throw new IOException("Engine not initialized");
         }
@@ -269,28 +263,28 @@ public class ShogiEngine {
     /**
      * Set search depth
      */
-    public void setSearchDepth(int depth) {
+    public synchronized void setSearchDepth(int depth) {
         this.searchDepth = depth;
     }
     
     /**
      * Set time per move
      */
-    public void setTimePerMove(long timeMs) {
+    public synchronized void setTimePerMove(long timeMs) {
         this.timePerMove = timeMs;
     }
 
     /**
      * Set byoyomi time per move
      */
-    public void setByoyomiTime(long byoyomiMs) {
+    public synchronized void setByoyomiTime(long byoyomiMs) {
         this.byoyomiTime = byoyomiMs;
     }
 
     /**
      * Set engine threads
      */
-    public void setThreads(int threads) throws IOException {
+    public synchronized void setThreads(int threads) throws IOException {
         this.threads = Math.max(1, threads);
         if (isInitialized) {
             setOption("USI_Threads", this.threads);
@@ -300,7 +294,7 @@ public class ShogiEngine {
     /**
      * Set engine hash size (MB)
      */
-    public void setHashSizeMb(int hashSizeMb) throws IOException {
+    public synchronized void setHashSizeMb(int hashSizeMb) throws IOException {
         this.hashSizeMb = Math.max(32, hashSizeMb);
         if (isInitialized) {
             setOption("USI_Hash", this.hashSizeMb);
@@ -310,21 +304,9 @@ public class ShogiEngine {
     /**
      * Shutdown engine
      */
-    public void shutdown() {
-        try {
-            if (engineInput != null) {
-                sendRawCommand("quit");
-                engineInput.close();
-            }
-            if (engineOutput != null) {
-                engineOutput.close();
-            }
-            if (engineProcess != null) {
-                engineProcess.destroy();
-            }
-        } catch (IOException e) {
-            // Ignore errors during shutdown
-        }
+    public synchronized void shutdown() {
+        isInitialized = false;
+        if (transport != null) transport.close();
     }
     
     private void sendCommand(String command) throws IOException {
@@ -335,17 +317,15 @@ public class ShogiEngine {
     }
 
     private void sendRawCommand(String command) throws IOException {
-        engineInput.write(command);
-        engineInput.newLine();
-        engineInput.flush();
+        transport.send(command);
     }
     
     private String readLine() throws IOException {
-        return engineOutput.readLine();
+        return transport.readLine();
     }
     
     public boolean isInitialized() {
-        return isInitialized;
+        return isInitialized && transport != null && transport.isAlive();
     }
     
     /**

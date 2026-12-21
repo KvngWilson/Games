@@ -189,6 +189,40 @@ public class Board {
         return false;
     }
 
+    public boolean canPromoteMove(Position from, Position to) {
+        ShogiPiece p = getPiece(from);
+        return p != null && !p.isPromoted() && p.canPromote(from,to)
+            && (isInPromotionZone(from,p.getColor()) || isInPromotionZone(to,p.getColor()));
+    }
+
+    /** Shared controller-independent move application. Null indicates rejection. */
+    public Move play(Player player, Position from, Position to, boolean promote) {
+        if (player == null || !isLegalMove(from,to,player.getColor())) return null;
+        ShogiPiece moving = getPiece(from);
+        int last = player.getColor()==Color.BLACK ? 0 : 8;
+        boolean mandatory = !moving.isPromoted() && ((moving instanceof Pawn || moving instanceof Lance) && to.getRow()==last
+            || moving instanceof Knight && Math.abs(to.getRow()-last)<2);
+        boolean promotion = promote || mandatory;
+        if (promotion && !canPromoteMove(from,to)) return null;
+        ShogiPiece victim = getPiece(to);
+        ShogiPiece captured = victim == null ? null : victim.copy();
+        if (victim != null) {
+            victim.setPromoted(false); victim.setColor(player.getColor()); player.addToHand(victim);
+        }
+        movePiece(from,to);
+        if (promotion) moving.promote();
+        return new Move(from,to,moving.copy(),captured,promotion);
+    }
+
+    public Move drop(Player player, String code, Position to) {
+        if (player==null || code==null) return null;
+        ShogiPiece piece=player.getFromHand(code);
+        if (!isLegalDrop(piece,to,player.getColor())) return null;
+        piece.setColor(player.getColor()); piece.setPromoted(false);
+        placePiece(to,piece); player.removeFromHand(code);
+        return new Move(to,piece.copy());
+    }
+
     public boolean isInPromotionZone(Position pos, Color color) {
         if (color == Color.BLACK) {
             return pos.getRow() <= 2; // Black's promotion zone (top 3 ranks)

@@ -15,6 +15,7 @@ public class ShogiGUI extends JFrame {
     private Player gote;
     private Player currentPlayer;
     private boolean gameOver;
+    private final RepetitionTracker repetitions = new RepetitionTracker();
 
     private BoardPanel boardPanel;
     private Position selected;
@@ -43,6 +44,8 @@ public class ShogiGUI extends JFrame {
     private ShogiEngine engine;
     private ShogiAnalysis analysis;
     private boolean engineAvailable;
+    private SwingWorker<ShogiAnalysis.PositionAnalysis,Void> evaluationWorker;
+    private String pendingSfen;
     
     private static final int CELL_SIZE = 50;
     private static final int MARGIN = 20;
@@ -76,6 +79,7 @@ public class ShogiGUI extends JFrame {
         }
         
         board.setupInitialPosition();
+        repetitions.record(board, sente, gote, Color.BLACK);
 
         setTitle("Shogi v2.0");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -170,6 +174,7 @@ public class ShogiGUI extends JFrame {
         addWindowListener(new java.awt.event.WindowAdapter() {
             @Override
             public void windowClosing(java.awt.event.WindowEvent e) {
+                if (evaluationWorker != null) evaluationWorker.cancel(true);
                 if (engineAvailable && engine != null) {
                     engine.shutdown();
                 }
@@ -382,8 +387,36 @@ public class ShogiGUI extends JFrame {
 
         // Update engine analysis
         if (engineAvailable) {
-            String sfen = buildCurrentSfen();
-            ShogiAnalysis.PositionAnalysis positionAnalysis = analysis.analyzePosition(sfen);
+            requestEvaluation(buildCurrentSfen());
+        } else {
+            engineStatusLabel.setText("Engine: Disabled");
+            engineEvalLabel.setText("Eval: --");
+            engineBestMoveLabel.setText("Best: --");
+            engineArea.setText("Install a USI engine (e.g., Apery) to enable analysis.");
+        }
+    }
+
+    private void requestEvaluation(String sfen) {
+        pendingSfen = sfen;
+        if (evaluationWorker != null) return;
+        final String requested = pendingSfen;
+        pendingSfen = null;
+        engineEvalLabel.setText("Eval: analyzing...");
+        evaluationWorker = new SwingWorker<>() {
+            @Override protected ShogiAnalysis.PositionAnalysis doInBackground() { return analysis.analyzePosition(requested); }
+            @Override protected void done() {
+                try { if (requested.equals(buildCurrentSfen())) renderEvaluation(get()); }
+                catch (Exception ex) { engineEvalLabel.setText("Eval: error"); }
+                finally {
+                    evaluationWorker = null;
+                    if (pendingSfen != null && engine.isInitialized()) requestEvaluation(pendingSfen);
+                }
+            }
+        };
+        evaluationWorker.execute();
+    }
+
+    private void renderEvaluation(ShogiAnalysis.PositionAnalysis positionAnalysis) {
             if (positionAnalysis != null) {
                 engineEvalLabel.setText("Eval: " + formatEval(positionAnalysis.scoreCP));
                 engineBestMoveLabel.setText("Best: " + safeMove(positionAnalysis.bestMove));
@@ -407,48 +440,10 @@ public class ShogiGUI extends JFrame {
                 engineBestMoveLabel.setText("Best: --");
                 engineArea.setText("Engine unavailable");
             }
-        } else {
-            engineStatusLabel.setText("Engine: Disabled");
-            engineEvalLabel.setText("Eval: --");
-            engineBestMoveLabel.setText("Best: --");
-            engineArea.setText("Install a USI engine (e.g., Apery) to enable analysis.");
-        }
     }
 
     private String buildCurrentSfen() {
-        String boardSfen = board.toSFEN();
-        String side = (currentPlayer.getColor() == Color.BLACK) ? "b" : "w";
-        String hands = buildHandSfen();
-        int moveNumber = Math.max(1, moveHistory.getTotalMoves() + 1);
-        return boardSfen + " " + side + " " + hands + " " + moveNumber;
-    }
-
-    private String buildHandSfen() {
-        Map<String, Integer> senteHand = sente.getHandCounts();
-        Map<String, Integer> goteHand = gote.getHandCounts();
-
-        StringBuilder sb = new StringBuilder();
-        appendHandPieces(sb, senteHand, true);
-        appendHandPieces(sb, goteHand, false);
-
-        if (sb.length() == 0) {
-            return "-";
-        }
-        return sb.toString();
-    }
-
-    private void appendHandPieces(StringBuilder sb, Map<String, Integer> hand, boolean senteSide) {
-        String[] order = new String[] {"R", "B", "G", "S", "N", "L", "P"};
-        for (String piece : order) {
-            Integer count = hand.get(piece);
-            if (count != null && count > 0) {
-                String symbol = senteSide ? piece : piece.toLowerCase();
-                if (count > 1) {
-                    sb.append(count);
-                }
-                sb.append(symbol);
-            }
-        }
+        return SfenCodec.encode(board,sente,gote,currentPlayer.getColor(),moveHistory.getTotalMoves()+1);
     }
 
     private String formatEval(int cp) {
@@ -608,13 +603,9 @@ public class ShogiGUI extends JFrame {
         if (selectedDrop != null) {
             String code = selectedDrop;
             selectedDrop = null;
-            ShogiPiece dropped = currentPlayer.getFromHand(code);
-            if (board.isLegalDrop(dropped, pos, currentPlayer.getColor())) {
-                dropped.setColor(currentPlayer.getColor());
-                dropped.setPromoted(false);
-                board.placePiece(pos, dropped);
-                currentPlayer.removeFromHand(code);
-                moveHistory.addMove(new Move(pos, dropped.copy()));
+            Move drop = board.drop(currentPlayer,code,pos);
+            if (drop != null) {
+                moveHistory.addMove(drop);
                 finishTurn();
             } else setStatus("Invalid drop.");
             boardPanel.repaint();
@@ -673,6 +664,7 @@ public class ShogiGUI extends JFrame {
             timerUpdateThread.stop();
         } else {
             switchPlayer();
+            if (gameOver) { refreshDisplay(); return; }
             gameTimer.start(currentPlayer.getColor());
             setStatus(currentPlayer.getColor() + "'s turn");
         }
@@ -680,45 +672,12 @@ public class ShogiGUI extends JFrame {
     }
 
     private boolean makeMove(Position from, Position to) {
+        if (!board.isLegalMove(from,to,currentPlayer.getColor())) return false;
         ShogiPiece piece = board.getPiece(from);
-        if (piece == null) {
-            return false;
-        }
-
-        if (piece.getColor() != currentPlayer.getColor()) {
-            return false;
-        }
-
-        if (!board.isLegalMove(from, to, currentPlayer.getColor())) {
-            return false;
-        }
-
-        ShogiPiece targetPiece = board.getPiece(to);
-        ShogiPiece capturedPiece = null;
-        if (targetPiece != null) {
-            if (targetPiece.getColor() == currentPlayer.getColor()) {
-                return false;
-            }
-            capturedPiece = board.capturePiece(to);
-            capturedPiece.setPromoted(false);
-            currentPlayer.addToHand(capturedPiece);
-        }
-
-        board.movePiece(from, to);
-
-        boolean promoted = false;
-        if (!piece.isPromoted() && piece.canPromote(from, to)
-                && (board.isInPromotionZone(from, piece.getColor()) || board.isInPromotionZone(to, piece.getColor()))) {
-            if (shouldPromote(piece, from, to)) {
-                piece.promote();
-                promoted = true;
-            }
-        }
-
-        // Record move in move history
-        Move move = new Move(from, to, piece.copy(), capturedPiece == null ? null : capturedPiece.copy(), promoted);
+        boolean promote = board.canPromoteMove(from,to) && shouldPromote(piece,from,to);
+        Move move = board.play(currentPlayer,from,to,promote);
+        if (move == null) return false;
         moveHistory.addMove(move);
-        
         return true;
     }
 
@@ -750,6 +709,18 @@ public class ShogiGUI extends JFrame {
 
     private void switchPlayer() {
         currentPlayer = (currentPlayer == sente) ? gote : sente;
+        RepetitionTracker.Outcome repetition = repetitions.record(board, sente, gote, currentPlayer.getColor());
+        if (repetition != RepetitionTracker.Outcome.ONGOING) {
+            gameOver = true;
+            String message = switch (repetition) {
+                case DRAW -> "Draw by fourfold repetition";
+                case BLACK_LOSES -> "Black loses by perpetual check";
+                case WHITE_LOSES -> "White loses by perpetual check";
+                default -> throw new IllegalStateException();
+            };
+            setStatus(message);
+            timerUpdateThread.stop();
+        }
     }
 
     private boolean isCheckmate(Color color) {

@@ -16,7 +16,7 @@ if [[ ! -s "$jar" ]]; then
 fi
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-javac -encoding UTF-8 -d "$work" common/*.java common/{chess,shogi,go}/*.java
+javac --release 21 -encoding UTF-8 -d "$work" common/*.java common/{chess,shogi,go}/*.java
 status=0
 for game in Chess Shogi Go; do
     echo "=== $game tests ==="
@@ -24,7 +24,7 @@ for game in Chess Shogi Go; do
     mkdir -p "$classes"
     sources=("$game/$game/"*.java)
     if [[ -d "$game/$game/pieces" ]]; then sources+=("$game/$game/pieces/"*.java); fi
-    if javac -encoding UTF-8 -cp "$jar:$work" -d "$classes" "${sources[@]}" "$game/test/"*.java; then
+    if javac --release 21 -encoding UTF-8 -cp "$jar:$work" -d "$classes" "${sources[@]}" "$game/test/"*.java; then
         java -jar "$jar" execute --class-path "$classes:$work" --scan-class-path="$classes" --include-classname='.*Test' --fail-if-no-tests || status=1
     else
         status=1

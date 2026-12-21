@@ -54,6 +54,8 @@ public class ChessGUI extends JFrame {
     private GameTimer gameTimer;
     private DrawChecker drawChecker;
     private ChessEngine engine;
+    private javax.swing.SwingWorker<Integer,Void> evaluationWorker;
+    private String pendingFen;
     private OpeningBook openingBook;
     private GameAnalysis gameAnalysis;
     private RatingSystem ratingSystem;
@@ -82,6 +84,12 @@ public class ChessGUI extends JFrame {
 
         setTitle("Java Chess v3.0");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override public void windowClosing(java.awt.event.WindowEvent event) {
+                if (evaluationWorker != null) evaluationWorker.cancel(true);
+                if (engine != null) engine.shutdown();
+            }
+        });
         setLayout(new BorderLayout(10, 10));
 
         // Initialize game features
@@ -464,6 +472,28 @@ public class ChessGUI extends JFrame {
         }
     }
     
+    private void requestEvaluation(String fen) {
+        pendingFen = fen;
+        if (evaluationWorker != null) return;
+        final String requested = pendingFen;
+        pendingFen = null;
+        engineEvalLabel.setText("Engine: analyzing...");
+        evaluationWorker = new javax.swing.SwingWorker<>() {
+            @Override protected Integer doInBackground() throws Exception { return engine.evaluatePosition(requested); }
+            @Override protected void done() {
+                try {
+                    int score = get();
+                    if (requested.equals(board.getFEN())) engineEvalLabel.setText("Engine: " + (score >= 0 ? "+" : "") + score / 100.0);
+                } catch (Exception ex) { engineEvalLabel.setText("Engine: error"); }
+                finally {
+                    evaluationWorker = null;
+                    if (pendingFen != null && engine.isEngineReady()) requestEvaluation(pendingFen);
+                }
+            }
+        };
+        evaluationWorker.execute();
+    }
+
     private void refreshDisplay() {
         // Update ratings
         whiteRatingLabel.setText(whiteProfile.getPlayerName() + ": " + whiteProfile.getEloRating());
@@ -476,15 +506,8 @@ public class ChessGUI extends JFrame {
         
         // Update engine evaluation if available
         if (engine != null) {
-            try {
-                String fen = board.getFEN();
-                int score = engine.evaluatePosition(fen);
-                String eval = (score >= 0 ? "+" : "") + (score / 100.0) + " ♔";
-                engineEvalLabel.setText("Engine: " + eval);
-            } catch (Exception e) {
-                engineEvalLabel.setText("Engine: error");
-            }
-            
+            requestEvaluation(board.getFEN());
+
             // Update opening name if available
             if (openingBook != null && moveHistory.getTotalMoves() > 0) {
                 try {
@@ -549,51 +572,21 @@ public class ChessGUI extends JFrame {
             return false;
         }
 
-        if (board.movePiece(from, to)) {
-            if (piece instanceof Pawn) {
-                Pawn pawn = (Pawn) piece;
-                if (pawn.shouldPromote(to)) {
-                    promotePawn(to);
-                }
-            }
+        if (!board.isLegalMove(from, to)) return false;
+        Board.Promotion promotion = piece instanceof Pawn pawn && pawn.shouldPromote(to) ? choosePromotion() : Board.Promotion.QUEEN;
+        if (board.movePiece(from, to, promotion)) {
             return true;
         }
 
         return false;
     }
 
-    private void promotePawn(Position position) {
-        String[] options = { "Q", "R", "B", "N" };
-        int choice = JOptionPane.showOptionDialog(
-                this,
-                "Promote pawn to:",
-                "Pawn Promotion",
-                JOptionPane.DEFAULT_OPTION,
-                JOptionPane.QUESTION_MESSAGE,
-                null,
-                options,
-                options[0]
-        );
-
-        Piece newPiece;
-        switch (choice) {
-            case 1:
-                newPiece = new Rook(currentPlayer.getColor());
-                break;
-            case 2:
-                newPiece = new Bishop(currentPlayer.getColor());
-                break;
-            case 3:
-                newPiece = new Knight(currentPlayer.getColor());
-                break;
-            case 0:
-            default:
-                newPiece = new Queen(currentPlayer.getColor());
-                break;
-        }
-
-        newPiece.markMoved();
-        board.setPieceAt(position, newPiece);
+    private Board.Promotion choosePromotion() {
+        String[] options = {"Q", "R", "B", "N"};
+        int choice = JOptionPane.showOptionDialog(this, "Promote pawn to:", "Pawn Promotion",
+            JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, options, options[0]);
+        return switch (choice) { case 1 -> Board.Promotion.ROOK; case 2 -> Board.Promotion.BISHOP;
+            case 3 -> Board.Promotion.KNIGHT; default -> Board.Promotion.QUEEN; };
     }
 
     private void switchPlayer() {

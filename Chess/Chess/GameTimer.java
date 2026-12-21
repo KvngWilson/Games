@@ -20,6 +20,7 @@ public class GameTimer {
      * @param incrementMs Increment per move in milliseconds (0 if no increment)
      */
     public GameTimer(long initialTimeMs, long incrementMs) {
+        if (initialTimeMs < 0 || incrementMs < 0) throw new IllegalArgumentException("Negative clock configuration");
         this.whiteTimeMs = initialTimeMs;
         this.blackTimeMs = initialTimeMs;
         this.increment = incrementMs;
@@ -33,11 +34,14 @@ public class GameTimer {
      * Start the timer for a player
      */
     public void start(Color player) {
+        if (isRunning && currentPlayer == player) return;
+        if (isRunning) stop();
+        if (isTimeExpired(player)) return;
         currentPlayer = player;
         if (currentPlayer == Color.WHITE) {
-            whiteStartTime = System.currentTimeMillis();
+            whiteStartTime = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
         } else {
-            blackStartTime = System.currentTimeMillis();
+            blackStartTime = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
         }
         isRunning = true;
     }
@@ -46,19 +50,21 @@ public class GameTimer {
      * Stop the timer and add increment
      */
     public void stop() {
-        if (!isRunning) {
-            return;
-        }
+        stop(true);
+    }
 
-        long currentTime = System.currentTimeMillis();
+    private void stop(boolean completedMove) {
+        if (!isRunning) return;
+
+        long currentTime = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
         if (currentPlayer == Color.WHITE) {
             whiteElapsedMs += (currentTime - whiteStartTime);
             whiteTimeMs -= (currentTime - whiteStartTime);
-            whiteTimeMs += increment; // Add increment
+            if (completedMove && whiteTimeMs > 0) whiteTimeMs += Math.min(increment, Long.MAX_VALUE - whiteTimeMs);
         } else {
             blackElapsedMs += (currentTime - blackStartTime);
             blackTimeMs -= (currentTime - blackStartTime);
-            blackTimeMs += increment; // Add increment
+            if (completedMove && blackTimeMs > 0) blackTimeMs += Math.min(increment, Long.MAX_VALUE - blackTimeMs);
         }
 
         // Ensure time doesn't go negative
@@ -74,13 +80,13 @@ public class GameTimer {
     public long getRemainingTime(Color player) {
         if (player == Color.WHITE) {
             if (isRunning && currentPlayer == Color.WHITE) {
-                long elapsed = System.currentTimeMillis() - whiteStartTime;
+                long elapsed = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()) - whiteStartTime;
                 return Math.max(0, whiteTimeMs - elapsed);
             }
             return Math.max(0, whiteTimeMs);
         } else {
             if (isRunning && currentPlayer == Color.BLACK) {
-                long elapsed = System.currentTimeMillis() - blackStartTime;
+                long elapsed = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()) - blackStartTime;
                 return Math.max(0, blackTimeMs - elapsed);
             }
             return Math.max(0, blackTimeMs);
@@ -134,7 +140,7 @@ public class GameTimer {
      */
     public void pause() {
         if (isRunning) {
-            stop();
+            stop(false);
         }
     }
 
@@ -151,7 +157,8 @@ public class GameTimer {
      * Reset the timer
      */
     public void reset(long initialTimeMs) {
-        stop();
+        if (initialTimeMs < 0) throw new IllegalArgumentException("Negative time");
+        stop(false);
         this.whiteTimeMs = initialTimeMs;
         this.blackTimeMs = initialTimeMs;
         this.whiteElapsedMs = 0;

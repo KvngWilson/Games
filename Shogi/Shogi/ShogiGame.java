@@ -11,6 +11,7 @@ public class ShogiGame {
     private Player gote; // Second player (white pieces)
     private Player currentPlayer;
     private boolean gameOver;
+    private final RepetitionTracker repetitions = new RepetitionTracker();
     private Scanner scanner;
 
     public ShogiGame() {
@@ -24,6 +25,7 @@ public class ShogiGame {
         currentPlayer = sente;
         gameOver = false;
         board.setupInitialPosition();
+        repetitions.record(board, sente, gote, Color.BLACK);
     }
 
     public void start() {
@@ -112,78 +114,16 @@ public class ShogiGame {
     }
 
     private boolean makeMove(Position from, Position to) {
+        if (!board.isLegalMove(from,to,currentPlayer.getColor())) return false;
         ShogiPiece piece = board.getPiece(from);
-
-        if (piece == null) {
-            System.out.println("No piece at " + from);
-            return false;
-        }
-
-        if (piece.getColor() != currentPlayer.getColor()) {
-            System.out.println("That's not your piece!");
-            return false;
-        }
-
-        // Check if move is valid
-        if (!board.isLegalMove(from, to, currentPlayer.getColor())) {
-            System.out.println("Invalid move for " + piece.getSymbol());
-            return false;
-        }
-
-        // Check destination is not occupied by own piece
-        ShogiPiece targetPiece = board.getPiece(to);
-        if (targetPiece != null) {
-            if (targetPiece.getColor() == currentPlayer.getColor()) {
-                System.out.println("Cannot capture your own piece!");
-                return false;
-            }
-
-            // Capture the piece and add to hand
-            ShogiPiece captured = board.capturePiece(to);
-            captured.setPromoted(false); // Reset promotion status
-            currentPlayer.addToHand(captured);
-        }
-
-        // Move the piece
-        board.movePiece(from, to);
-
-        // Check for promotion - only if piece can promote and is/enters promotion zone
-        if (!piece.isPromoted() && piece.canPromote(from, to)
-                && (board.isInPromotionZone(from, piece.getColor()) || board.isInPromotionZone(to, piece.getColor()))) {
-            if (shouldPromote(piece, from, to)) {
-                piece.promote();
-            }
-        }
-
+        boolean promote = board.canPromoteMove(from,to) && shouldPromote(piece,from,to);
+        Move move = board.play(currentPlayer,from,to,promote);
+        if (move == null) return false;
         return true;
     }
 
     private boolean dropPiece(String pieceCode, Position pos) {
-        // Get piece from hand
-        ShogiPiece piece = currentPlayer.getFromHand(pieceCode);
-        if (piece == null) {
-            System.out.println("Don't have that piece in hand!");
-            return false;
-        }
-
-        // Check if square is empty
-        if (!board.isEmpty(pos)) {
-            System.out.println("Square " + pos + " is occupied!");
-            return false;
-        }
-
-        // Check drop restrictions
-        if (!isValidDrop(piece, pos)) {
-            System.out.println("Invalid drop!");
-            return false;
-        }
-
-        // Drop the piece
-        piece.setColor(currentPlayer.getColor());
-        board.placePiece(pos, piece);
-        currentPlayer.removeFromHand(pieceCode);
-
-        return true;
+        return board.drop(currentPlayer,pieceCode,pos) != null;
     }
 
     private boolean isValidDrop(ShogiPiece piece, Position pos) {
@@ -220,6 +160,17 @@ public class ShogiGame {
 
     private void switchPlayer() {
         currentPlayer = (currentPlayer == sente) ? gote : sente;
+        RepetitionTracker.Outcome repetition = repetitions.record(board, sente, gote, currentPlayer.getColor());
+        if (repetition != RepetitionTracker.Outcome.ONGOING) {
+            gameOver = true;
+            String message = switch (repetition) {
+                case DRAW -> "Draw by fourfold repetition";
+                case BLACK_LOSES -> "Black loses by perpetual check";
+                case WHITE_LOSES -> "White loses by perpetual check";
+                default -> throw new IllegalStateException();
+            };
+            System.out.println(message);
+        }
     }
 
     private Player getOpponent(Player player) {

@@ -14,19 +14,19 @@ public class FischerTimer extends Timer {
      * @param increment Time increment per move in milliseconds
      */
     public FischerTimer(int numPlayers, long initialTime, long increment) {
-        super(numPlayers, initialTime);
+        this(numPlayers, initialTime, increment, System::nanoTime);
+    }
+
+    public FischerTimer(int numPlayers, long initialTime, long increment, java.util.function.LongSupplier clock) {
+        super(numPlayers, initialTime, clock);
+        if (increment < 0) throw new IllegalArgumentException("Negative increment");
         this.increment = increment;
     }
 
     @Override
     protected void updateTime(int playerIndex, long elapsed) {
-        playerTimes[playerIndex] -= elapsed;
-        playerTimes[playerIndex] += increment; // Add increment
-        
-        // Ensure time doesn't go negative
-        if (playerTimes[playerIndex] < 0) {
-            playerTimes[playerIndex] = 0;
-        }
+        long remaining = playerTimes[playerIndex] - elapsed;
+        playerTimes[playerIndex] = remaining <= 0 ? 0 : remaining + Math.min(increment, Long.MAX_VALUE - remaining);
     }
 
     public long getIncrement() {

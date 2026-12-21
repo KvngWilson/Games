@@ -55,3 +55,6 @@ pom.xml.versionsBackup
 pom.xml.next
 release.properties
 dependency-reduced-pom.xml
+
+# Temporary isolated builds
+.build-*/

@@ -15,7 +15,8 @@ public class GameTimer implements Serializable {
     private long byoyomiTime; // milliseconds per move in byoyomi
     private transient long startTime;
     private transient Color activePlayer;
-    private boolean isRunning;
+    private transient boolean isRunning;
+    private boolean senteExpired, goteExpired;
     
     /**
      * Create timer with initial time for each player
@@ -32,6 +33,7 @@ public class GameTimer implements Serializable {
      * @param byoyomi Byoyomi time per move (milliseconds), 0 for no byoyomi
      */
     public GameTimer(long senteTime, long goteTime, long byoyomi) {
+        if (senteTime < 0 || goteTime < 0 || byoyomi < 0 || Math.max(senteTime, goteTime) > Long.MAX_VALUE - byoyomi) throw new IllegalArgumentException("Invalid time");
         this.senteTimeRemaining = senteTime;
         this.goteTimeRemaining = goteTime;
         this.byoyomiTime = byoyomi;
@@ -43,13 +45,15 @@ public class GameTimer implements Serializable {
      * Start the timer for specified player
      */
     public void start(Color player) {
+        if (isRunning && activePlayer == player) return;
         if (isRunning && activePlayer != null) {
             // Stop current player's timer first
             stop();
         }
         
+        if (hasTimeExpired(player)) return;
         activePlayer = player;
-        startTime = System.currentTimeMillis();
+        startTime = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
         isRunning = true;
     }
     
@@ -61,20 +65,14 @@ public class GameTimer implements Serializable {
             return;
         }
         
-        long elapsed = System.currentTimeMillis() - startTime;
+        long elapsed = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()) - startTime;
         
-        if (activePlayer == Color.BLACK) {
-            senteTimeRemaining -= elapsed;
-            if (senteTimeRemaining < 0 && byoyomiTime > 0) {
-                senteTimeRemaining = byoyomiTime;
-            }
-        } else {
-            goteTimeRemaining -= elapsed;
-            if (goteTimeRemaining < 0 && byoyomiTime > 0) {
-                goteTimeRemaining = byoyomiTime;
-            }
-        }
-        
+        boolean sente = activePlayer == Color.BLACK;
+        long main = sente ? senteTimeRemaining : goteTimeRemaining;
+        boolean expired = elapsed >= main + byoyomiTime;
+        if (sente) { senteExpired = expired; senteTimeRemaining = Math.max(0, main - elapsed); }
+        else { goteExpired = expired; goteTimeRemaining = Math.max(0, main - elapsed); }
+
         isRunning = false;
         activePlayer = null;
     }
@@ -83,11 +81,12 @@ public class GameTimer implements Serializable {
      * Get remaining time for specified player
      */
     public long getRemainingTime(Color player) {
-        long baseTime = (player == Color.BLACK) ? senteTimeRemaining : goteTimeRemaining;
+        if (player == Color.BLACK ? senteExpired : goteExpired) return 0;
+        long baseTime = (player == Color.BLACK ? senteTimeRemaining : goteTimeRemaining) + byoyomiTime;
         
         // If this player's timer is running, subtract elapsed time
         if (isRunning && activePlayer == player) {
-            long elapsed = System.currentTimeMillis() - startTime;
+            long elapsed = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()) - startTime;
             baseTime -= elapsed;
         }
         
@@ -123,7 +122,9 @@ public class GameTimer implements Serializable {
      * Reset timer to initial values
      */
     public void reset(long senteTime, long goteTime) {
+        if (senteTime < 0 || goteTime < 0 || Math.max(senteTime, goteTime) > Long.MAX_VALUE - byoyomiTime) throw new IllegalArgumentException("Invalid time");
         stop();
+        senteExpired = goteExpired = false;
         this.senteTimeRemaining = senteTime;
         this.goteTimeRemaining = goteTime;
     }
@@ -146,6 +147,7 @@ public class GameTimer implements Serializable {
      * Set byoyomi time
      */
     public void setByoyomiTime(long byoyomi) {
+        if (isRunning || byoyomi < 0 || Math.max(senteTimeRemaining, goteTimeRemaining) > Long.MAX_VALUE - byoyomi) throw new IllegalArgumentException("Invalid byoyomi change");
         this.byoyomiTime = byoyomi;
     }
     

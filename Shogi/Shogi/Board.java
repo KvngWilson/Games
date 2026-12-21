@@ -113,6 +113,82 @@ public class Board {
         return pos.getRow() >= 0 && pos.getRow() < 9 && pos.getCol() >= 0 && pos.getCol() < 9;
     }
     
+    public boolean isInCheck(Color color) {
+        for (int r = 0; r < 9; r++) for (int c = 0; c < 9; c++) {
+            ShogiPiece king = squares[r][c];
+            if (!(king instanceof King) || king.getColor() != color) continue;
+            Position target = new Position(r, c);
+            for (int ar = 0; ar < 9; ar++) for (int ac = 0; ac < 9; ac++) {
+                ShogiPiece attacker = squares[ar][ac];
+                if (attacker != null && attacker.getColor() != color
+                        && attacker.isValidMove(new Position(ar, ac), target, this)) return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean isLegalMove(Position from, Position to, Color color) {
+        if (from == null || to == null || !isInBounds(from) || !isInBounds(to) || from.equals(to)) return false;
+        ShogiPiece piece = getPiece(from), target = getPiece(to);
+        if (piece == null || piece.getColor() != color || target instanceof King
+                || (target != null && target.getColor() == color)
+                || !piece.isValidMove(from, to, this)) return false;
+        Board next = clone();
+        next.movePiece(from, to);
+        return !next.isInCheck(color);
+    }
+
+    public boolean hasLegalBoardMove(Color color) {
+        for (int r = 0; r < 9; r++) for (int c = 0; c < 9; c++) {
+            ShogiPiece piece = squares[r][c];
+            if (piece == null || piece.getColor() != color) continue;
+            Position from = new Position(r, c);
+            for (int tr = 0; tr < 9; tr++) for (int tc = 0; tc < 9; tc++) {
+                if (isLegalMove(from, new Position(tr, tc), color)) return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean isLegalDrop(ShogiPiece piece, Position to, Color color) {
+        if (piece == null || piece instanceof King || to == null || !isInBounds(to) || !isEmpty(to)) return false;
+        int distance = color == Color.BLACK ? to.getRow() : 8 - to.getRow();
+        if ((piece instanceof Pawn || piece instanceof Lance) && distance == 0) return false;
+        if (piece instanceof Knight && distance < 2) return false;
+        if (piece instanceof Pawn) {
+            for (int r = 0; r < 9; r++) {
+                ShogiPiece p = squares[r][to.getCol()];
+                if (p instanceof Pawn && p.getColor() == color && !p.isPromoted()) return false;
+            }
+        }
+        Board next = clone();
+        ShogiPiece dropped = piece.copy();
+        dropped.setColor(color);
+        dropped.setPromoted(false);
+        next.placePiece(to, dropped);
+        if (next.isInCheck(color)) return false;
+        if (dropped instanceof Pawn) {
+            Color opponent = color == Color.BLACK ? Color.WHITE : Color.BLACK;
+            Position attacked = new Position(to.getRow() + (color == Color.BLACK ? -1 : 1), to.getCol());
+            // An adjacent pawn check cannot be blocked by a defensive drop.
+            if (next.isInBounds(attacked) && next.getPiece(attacked) instanceof King
+                    && next.getPiece(attacked).getColor() == opponent && !next.hasLegalBoardMove(opponent)) return false;
+        }
+        return true;
+    }
+
+    public boolean hasLegalMoves(Player player) {
+        Color color = player.getColor();
+        if (hasLegalBoardMove(color)) return true;
+        for (String code : player.getHandCounts().keySet()) {
+            ShogiPiece piece = player.getFromHand(code);
+            for (int r = 0; r < 9; r++) for (int c = 0; c < 9; c++) {
+                if (isLegalDrop(piece, new Position(r, c), color)) return true;
+            }
+        }
+        return false;
+    }
+
     public boolean isInPromotionZone(Position pos, Color color) {
         if (color == Color.BLACK) {
             return pos.getRow() <= 2; // Black's promotion zone (top 3 ranks)
@@ -185,7 +261,7 @@ public class Board {
         Board cloned = new Board();
         for (int row = 0; row < 9; row++) {
             for (int col = 0; col < 9; col++) {
-                cloned.squares[row][col] = this.squares[row][col];
+                cloned.squares[row][col] = squares[row][col] == null ? null : squares[row][col].copy();
             }
         }
         return cloned;

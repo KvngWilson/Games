@@ -11,6 +11,7 @@ public class ShogiGame {
     private Player gote; // Second player (white pieces)
     private Player currentPlayer;
     private boolean gameOver;
+    private Scanner scanner;
 
     public ShogiGame() {
         initializeGame();
@@ -26,7 +27,7 @@ public class ShogiGame {
     }
 
     public void start() {
-        Scanner scanner = new Scanner(System.in);
+        scanner = new Scanner(System.in);
 
         System.out.println("=======================");
         System.out.println("   JAVA SHOGI GAME");
@@ -68,7 +69,10 @@ public class ShogiGame {
                     Position dropPos = new Position(parts[1]);
 
                     if (dropPiece(pieceCode, dropPos)) {
-                        switchPlayer();
+                        if (!board.hasLegalMoves(getOpponent(currentPlayer))) {
+                            System.out.println(currentPlayer.getName() + " wins! Opponent has no legal move.");
+                            gameOver = true;
+                        } else switchPlayer();
                     }
                 } else {
                     // Handle normal move
@@ -83,9 +87,9 @@ public class ShogiGame {
 
                     if (makeMove(from, to)) {
                         // Check for checkmate
-                        if (isCheckmate(getOpponent(currentPlayer).getColor())) {
+                        if (!board.hasLegalMoves(getOpponent(currentPlayer))) {
                             displayGameState();
-                            System.out.println("CHECKMATE! " + currentPlayer.getName() + " wins!");
+                            System.out.println(currentPlayer.getName() + " wins! Opponent has no legal move.");
                             gameOver = true;
                         } else {
                             switchPlayer();
@@ -121,7 +125,7 @@ public class ShogiGame {
         }
 
         // Check if move is valid
-        if (!piece.isValidMove(from, to, board)) {
+        if (!board.isLegalMove(from, to, currentPlayer.getColor())) {
             System.out.println("Invalid move for " + piece.getSymbol());
             return false;
         }
@@ -144,7 +148,8 @@ public class ShogiGame {
         board.movePiece(from, to);
 
         // Check for promotion - only if piece can promote and is/enters promotion zone
-        if (piece.canPromote(from, to) && board.isInPromotionZone(to, piece.getColor())) {
+        if (!piece.isPromoted() && piece.canPromote(from, to)
+                && (board.isInPromotionZone(from, piece.getColor()) || board.isInPromotionZone(to, piece.getColor()))) {
             if (shouldPromote(piece, from, to)) {
                 piece.promote();
             }
@@ -182,42 +187,7 @@ public class ShogiGame {
     }
 
     private boolean isValidDrop(ShogiPiece piece, Position pos) {
-        // Pawn drop restrictions
-        if (piece instanceof Pawn) {
-            // Cannot drop pawn on last rank
-            if ((currentPlayer.getColor() == Color.BLACK && pos.getRow() == 0) ||
-                    (currentPlayer.getColor() == Color.WHITE && pos.getRow() == 8)) {
-                return false;
-            }
-
-            // Cannot drop pawn in a file where you already have an unpromoted pawn
-            for (int row = 0; row < 9; row++) {
-                ShogiPiece p = board.getPiece(new Position(row, pos.getCol()));
-                if (p instanceof Pawn && p.getColor() == currentPlayer.getColor() && !p.isPromoted()) {
-                    return false;
-                }
-            }
-
-            // Cannot drop pawn to give immediate checkmate (simplified)
-            // In a full implementation, we'd check for this
-        }
-
-        // Cannot drop piece where it cannot move
-        if (piece instanceof Lance || piece instanceof Knight) {
-            if ((currentPlayer.getColor() == Color.BLACK && pos.getRow() == 0) ||
-                    (currentPlayer.getColor() == Color.WHITE && pos.getRow() == 8)) {
-                return false;
-            }
-        }
-
-        if (piece instanceof Knight) {
-            if ((currentPlayer.getColor() == Color.BLACK && pos.getRow() <= 1) ||
-                    (currentPlayer.getColor() == Color.WHITE && pos.getRow() >= 7)) {
-                return false;
-            }
-        }
-
-        return true;
+        return board.isLegalDrop(piece, pos, currentPlayer.getColor());
     }
 
     private boolean shouldPromote(ShogiPiece piece, Position from, Position to) {
@@ -240,19 +210,12 @@ public class ShogiGame {
 
         // For optional promotion (entering or moving within promotion zone)
         System.out.print("Promote " + piece.getSymbol() + "? (y/n): ");
-        Scanner scanner = new Scanner(System.in);
-        try {
-            String response = scanner.nextLine().toLowerCase();
-            return response.equals("y") || response.equals("yes");
-        } finally {
-            // Don't close System.in scanner as it will be reused
-        }
+        String response = scanner.nextLine().toLowerCase();
+        return response.equals("y") || response.equals("yes");
     }
 
     private boolean isCheckmate(Color color) {
-        // Simplified checkmate detection
-        // In a full implementation, we'd check all possible moves
-        return false;
+        return board.isInCheck(color) && !board.hasLegalMoves(color == Color.BLACK ? sente : gote);
     }
 
     private void switchPlayer() {

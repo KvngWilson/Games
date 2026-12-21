@@ -5,7 +5,7 @@ import Shogi.Position;
 import Shogi.Board;
 
 // ShogiPiece.java - Abstract base class
-public abstract class ShogiPiece {
+public abstract class ShogiPiece implements Cloneable {
     protected Color color;
     protected boolean promoted;
     
@@ -24,6 +24,11 @@ public abstract class ShogiPiece {
         this.promoted = true; 
     }
     
+    public final ShogiPiece copy() {
+        try { return (ShogiPiece) super.clone(); }
+        catch (CloneNotSupportedException e) { throw new AssertionError(e); }
+    }
+
     public abstract boolean isValidMove(Position from, Position to, Board board);
     public abstract boolean canPromote(Position from, Position to);
     public abstract String getSymbol();

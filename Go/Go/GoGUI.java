@@ -13,7 +13,6 @@ public class GoGUI extends JFrame {
     private Player currentPlayer;
     private JLabel statusLabel;
     private BoardPanel boardPanel;
-    private Position koPoint;
     private int consecutivePasses;
     private boolean gameOver;
     
@@ -31,7 +30,6 @@ public class GoGUI extends JFrame {
         blackPlayer = new Player("Black", Stone.BLACK);
         whitePlayer = new Player("White", Stone.WHITE);
         currentPlayer = blackPlayer;
-        koPoint = null;
         consecutivePasses = 0;
         gameOver = false;
     }
@@ -91,6 +89,7 @@ public class GoGUI extends JFrame {
     private void handlePass() {
         if (gameOver) return;
         
+        board.pass();
         consecutivePasses++;
         JOptionPane.showMessageDialog(this, currentPlayer.getName() + " passes.");
         
@@ -130,15 +129,15 @@ public class GoGUI extends JFrame {
         int blackTerritory = countTerritory(Stone.BLACK);
         int whiteTerritory = countTerritory(Stone.WHITE);
         
-        double blackScore = blackTerritory + board.getCaptures(Stone.WHITE);
-        double whiteScore = whiteTerritory + board.getCaptures(Stone.BLACK) + 6.5;
+        double blackScore = blackTerritory + board.getCaptures(Stone.BLACK);
+        double whiteScore = whiteTerritory + board.getCaptures(Stone.WHITE) + 6.5;
         
         String message = "Both players passed. Game over!\n\n" +
                         "Final Score:\n" +
                         "Black: " + blackScore + " (territory: " + blackTerritory + 
-                        ", captures: " + board.getCaptures(Stone.WHITE) + ")\n" +
+                        ", captures: " + board.getCaptures(Stone.BLACK) + ")\n" +
                         "White: " + whiteScore + " (territory: " + whiteTerritory + 
-                        ", captures: " + board.getCaptures(Stone.BLACK) + ", komi: 6.5)\n\n";
+                        ", captures: " + board.getCaptures(Stone.WHITE) + ", komi: 6.5)\n\n";
         
         if (blackScore > whiteScore) {
             message += "Black wins by " + (blackScore - whiteScore) + " points!";
@@ -153,28 +152,7 @@ public class GoGUI extends JFrame {
     }
     
     private int countTerritory(Stone color) {
-        int territory = 0;
-        
-        for (int i = 0; i < board.getSize(); i++) {
-            for (int j = 0; j < board.getSize(); j++) {
-                Position pos = new Position(i, j);
-                if (board.isEmpty(pos)) {
-                    boolean surroundedByBlack = true;
-                    boolean surroundedByWhite = true;
-                    
-                    for (Position neighbor : board.getNeighbors(pos)) {
-                        Stone neighborStone = board.getStoneAt(neighbor);
-                        if (neighborStone != Stone.BLACK) surroundedByBlack = false;
-                        if (neighborStone != Stone.WHITE) surroundedByWhite = false;
-                    }
-                    
-                    if (surroundedByBlack && color == Stone.BLACK) territory++;
-                    if (surroundedByWhite && color == Stone.WHITE) territory++;
-                }
-            }
-        }
-        
-        return territory;
+        return board.countTerritory(color);
     }
     
     private void switchPlayer() {
@@ -183,109 +161,20 @@ public class GoGUI extends JFrame {
     
     private boolean makeMove(Position pos) {
         if (gameOver) return false;
-        
-        if (!board.isValidPosition(pos)) {
+        Board.MoveResult result = board.play(pos, currentPlayer.getStoneColor());
+        if (result != Board.MoveResult.OK) {
+            JOptionPane.showMessageDialog(this, "Illegal move: " + result);
             return false;
         }
-        
-        if (!board.isEmpty(pos)) {
-            JOptionPane.showMessageDialog(this, "Position is already occupied!");
-            return false;
-        }
-        
-        if (koPoint != null && pos.equals(koPoint)) {
-            JOptionPane.showMessageDialog(this, "Ko violation! Cannot play at this position immediately after capture.");
-            return false;
-        }
-        
-        // Create test board
-        Board testBoard = board.copy();
-        testBoard.placeStone(pos, currentPlayer.getStoneColor());
-        
-        // Check for suicide
-        if (testBoard.getLiberties(pos).isEmpty()) {
-            boolean captures = false;
-            for (Position neighbor : board.getNeighbors(pos)) {
-                if (board.getStoneAt(neighbor) == currentPlayer.getStoneColor().opposite()) {
-                    java.util.Set<Position> group = testBoard.findGroup(neighbor);
-                    if (testBoard.getGroupLiberties(group).isEmpty()) {
-                        captures = true;
-                        break;
-                    }
-                }
-            }
-            
-            if (!captures) {
-                JOptionPane.showMessageDialog(this, "Suicide move! Stone would have no liberties.");
-                return false;
-            }
-        }
-        
-        // Apply move
-        board.placeStone(pos, currentPlayer.getStoneColor());
-        
-        // Remove captured stones
-        int capturesBefore = board.getCaptures(currentPlayer.getStoneColor());
-        removeCapturedStones(currentPlayer.getStoneColor().opposite());
-        int capturesAfter = board.getCaptures(currentPlayer.getStoneColor());
-        
-        // Handle ko
-        if (capturesAfter - capturesBefore == 1) {
-            java.util.Set<Position> capturedGroup = findSingleCapturedStone(pos, currentPlayer.getStoneColor().opposite());
-            if (capturedGroup != null && capturedGroup.size() == 1) {
-                koPoint = capturedGroup.iterator().next();
-            } else {
-                koPoint = null;
-            }
-        } else {
-            koPoint = null;
-        }
-        
         consecutivePasses = 0;
         switchPlayer();
         updateStatus();
         return true;
     }
     
-    private void removeCapturedStones(Stone color) {
-        java.util.Set<Position> allPositions = new java.util.HashSet<>();
-        for (int i = 0; i < board.getSize(); i++) {
-            for (int j = 0; j < board.getSize(); j++) {
-                Position pos = new Position(i, j);
-                if (board.getStoneAt(pos) == color) {
-                    allPositions.add(pos);
-                }
-            }
-        }
-        
-        while (!allPositions.isEmpty()) {
-            Position start = allPositions.iterator().next();
-            java.util.Set<Position> group = board.findGroup(start);
-            java.util.Set<Position> liberties = board.getGroupLiberties(group);
-            
-            if (liberties.isEmpty()) {
-                for (Position pos : group) {
-                    board.removeStone(pos);
-                    board.incrementCaptures(color.opposite());
-                }
-            }
-            
-            allPositions.removeAll(group);
-        }
-    }
+
     
-    private java.util.Set<Position> findSingleCapturedStone(Position movePos, Stone color) {
-        for (Position neighbor : board.getNeighbors(movePos)) {
-            if (board.getStoneAt(neighbor) == color) {
-                java.util.Set<Position> group = board.findGroup(neighbor);
-                java.util.Set<Position> liberties = board.getGroupLiberties(group);
-                if (liberties.isEmpty() && group.size() == 1) {
-                    return group;
-                }
-            }
-        }
-        return null;
-    }
+
     
     private class BoardPanel extends JPanel {
         public BoardPanel() {
@@ -356,9 +245,9 @@ public class GoGUI extends JFrame {
             }
             
             // Draw ko point indicator
-            if (koPoint != null && !gameOver) {
-                int x = MARGIN + koPoint.getCol() * CELL_SIZE;
-                int y = MARGIN + koPoint.getRow() * CELL_SIZE;
+            if (board.getKoPoint() != null && !gameOver) {
+                int x = MARGIN + board.getKoPoint().getCol() * CELL_SIZE;
+                int y = MARGIN + board.getKoPoint().getRow() * CELL_SIZE;
                 g2d.setColor(Color.RED);
                 g2d.setStroke(new BasicStroke(2));
                 g2d.drawRect(x - STONE_RADIUS - 2, y - STONE_RADIUS - 2, 

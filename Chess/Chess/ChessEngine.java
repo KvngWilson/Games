@@ -35,7 +35,8 @@ public class ChessEngine {
     private void initializeEngine() throws IOException {
         try {
             // Start Stockfish process
-            ProcessBuilder pb = new ProcessBuilder(STOCKFISH_PATH);
+            ProcessBuilder pb = new ProcessBuilder(System.getProperty("games.stockfish.path", STOCKFISH_PATH));
+            pb.redirectError(ProcessBuilder.Redirect.DISCARD);
             engineProcess = pb.start();
             
             engineInput = new BufferedWriter(
@@ -57,6 +58,7 @@ public class ChessEngine {
             
             isReady = true;
         } catch (IOException e) {
+            if (engineProcess != null) engineProcess.destroyForcibly();
             System.err.println("Failed to start Stockfish engine: " + e.getMessage());
             throw e;
         }
@@ -80,8 +82,8 @@ public class ChessEngine {
      * Send command to engine
      */
     private void sendCommand(String command) throws IOException {
-        if (!isReady) {
-            throw new IOException("Engine not initialized");
+        if (engineInput == null || engineProcess == null || !engineProcess.isAlive()) {
+            throw new IOException("Engine process not running");
         }
         engineInput.write(command);
         engineInput.newLine();
@@ -95,9 +97,10 @@ public class ChessEngine {
         String line;
         while ((line = engineOutput.readLine()) != null) {
             if (line.equals(expectedLine)) {
-                break;
+                return;
             }
         }
+        throw new EOFException("Engine exited before " + expectedLine);
     }
     
     /**

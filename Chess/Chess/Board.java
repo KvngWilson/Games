@@ -9,7 +9,11 @@ import Chess.pieces.Queen;
 import Chess.pieces.Rook;
 
 public class Board {
-    private Piece[][] squares;
+    private final Piece[][] squares;
+    private Position enPassantTarget;
+    private Color sideToMove = Color.WHITE;
+    private int halfmoveClock;
+    private int fullmoveNumber = 1;
 
     public Board() {
         this(false);
@@ -90,49 +94,116 @@ public class Board {
     }
 
     public boolean movePiece(Position from, Position to) {
+        if (!isLegalMove(from, to)) return false;
+        applyUnchecked(from, to);
+        return true;
+    }
+
+    private static boolean inBounds(Position pos) {
+        return pos != null && pos.getRow() >= 0 && pos.getRow() < 8
+                && pos.getCol() >= 0 && pos.getCol() < 8;
+    }
+
+    public boolean isLegalMove(Position from, Position to) {
+        if (!inBounds(from) || !inBounds(to) || from.equals(to)) return false;
         Piece piece = getPieceAt(from);
-        if (piece == null || !piece.isValidMove(from, to, this)) {
-            return false;
+        Piece target = getPieceAt(to);
+        if (piece == null || target instanceof King || !piece.isValidMove(from, to, this)) return false;
+        Board test = clone();
+        test.applyUnchecked(from, to);
+        return !test.isInCheck(piece.getColor());
+    }
+
+    public boolean hasLegalMoves(Color color) {
+        for (int r = 0; r < 8; r++) for (int c = 0; c < 8; c++) {
+            Position from = new Position(r, c);
+            Piece piece = getPieceAt(from);
+            if (piece == null || piece.getColor() != color) continue;
+            for (int tr = 0; tr < 8; tr++) for (int tc = 0; tc < 8; tc++) {
+                if (isLegalMove(from, new Position(tr, tc))) return true;
+            }
         }
+        return false;
+    }
 
-        Board testBoard = this.clone();
-        testBoard.setPieceAt(to, piece);
-        testBoard.setPieceAt(from, null);
+    public boolean isEnPassantCapture(Position from, Position to, Color color) {
+        if (!inBounds(from) || !inBounds(to) || !to.equals(enPassantTarget) || !isEmpty(to)) return false;
+        int direction = color == Color.WHITE ? -1 : 1;
+        if (to.getRow() - from.getRow() != direction || Math.abs(to.getCol() - from.getCol()) != 1) return false;
+        Piece victim = getPieceAt(new Position(from.getRow(), to.getCol()));
+        return victim instanceof Pawn && victim.getColor() != color;
+    }
 
-        if (testBoard.isInCheck(piece.getColor())) {
-            return false;
+    public Piece getCapturedPiece(Position from, Position to) {
+        Piece piece = getPieceAt(from);
+        if (piece instanceof Pawn && isEnPassantCapture(from, to, piece.getColor())) {
+            return getPieceAt(new Position(from.getRow(), to.getCol()));
         }
+        return getPieceAt(to);
+    }
 
+    private void applyUnchecked(Position from, Position to) {
+        Piece piece = getPieceAt(from);
+        boolean capture = getCapturedPiece(from, to) != null;
+        boolean enPassant = piece instanceof Pawn && isEnPassantCapture(from, to, piece.getColor());
+        if (enPassant) setPieceAt(new Position(from.getRow(), to.getCol()), null);
         setPieceAt(to, piece);
         setPieceAt(from, null);
-
+        piece.markMoved();
         if (piece instanceof King && Math.abs(from.getCol() - to.getCol()) == 2) {
-            // Handle castling
-            if (to.getCol() == 6) { // Kingside
-                Piece rook = getPieceAt(new Position(from.getRow(), 7));
-                setPieceAt(new Position(from.getRow(), 5), rook);
-                setPieceAt(new Position(from.getRow(), 7), null);
-            } else if (to.getCol() == 2) { // Queenside
-                Piece rook = getPieceAt(new Position(from.getRow(), 0));
-                setPieceAt(new Position(from.getRow(), 3), rook);
-                setPieceAt(new Position(from.getRow(), 0), null);
-            }
+            int rookCol = to.getCol() == 6 ? 7 : 0;
+            int targetCol = to.getCol() == 6 ? 5 : 3;
+            Position rookFrom = new Position(from.getRow(), rookCol);
+            Piece rook = getPieceAt(rookFrom);
+            setPieceAt(new Position(from.getRow(), targetCol), rook);
+            setPieceAt(rookFrom, null);
+            rook.markMoved();
         }
-
-        if (piece instanceof Pawn) {
-            Pawn pawn = (Pawn) piece;
-            if (pawn.isEnPassantCapture(from, to, this)) {
-                int capturedRow = from.getRow();
-                int capturedCol = to.getCol();
-                setPieceAt(new Position(capturedRow, capturedCol), null);
-            }
-        }
-
-        return true;
-
+        enPassantTarget = piece instanceof Pawn && Math.abs(from.getRow() - to.getRow()) == 2
+                ? new Position((from.getRow() + to.getRow()) / 2, from.getCol()) : null;
+        halfmoveClock = piece instanceof Pawn || capture ? 0 : halfmoveClock + 1;
+        if (piece.getColor() == Color.BLACK) fullmoveNumber++;
+        sideToMove = piece.getColor() == Color.WHITE ? Color.BLACK : Color.WHITE;
     }
 
     public boolean isInCheck(Color color) {
+        for (int r = 0; r < 8; r++) for (int c = 0; c < 8; c++) {
+            Piece piece = squares[r][c];
+            if (piece instanceof King && piece.getColor() == color) {
+                return isSquareAttacked(new Position(r, c), color == Color.WHITE ? Color.BLACK : Color.WHITE);
+            }
+        }
+        // Allow existing callers to construct isolated piece-test positions.
+        return false;
+    }
+
+    // Attack geometry is independent of legality (including pins and castling).
+    public boolean isSquareAttacked(Position target, Color attacker) {
+        for (int r = 0; r < 8; r++) for (int c = 0; c < 8; c++) {
+            Piece p = squares[r][c];
+            if (p == null || p.getColor() != attacker) continue;
+            int dr = target.getRow() - r, dc = target.getCol() - c;
+            int ar = Math.abs(dr), ac = Math.abs(dc);
+            if (ar + ac == 0) continue;
+            if (p instanceof Pawn) {
+                if (dr == (attacker == Color.WHITE ? -1 : 1) && ac == 1) return true;
+            } else if (p instanceof King) {
+                if (ar <= 1 && ac <= 1) return true;
+            } else if (p instanceof Knight) {
+                if (ar * ac == 2) return true;
+            } else {
+                boolean straight = dr == 0 || dc == 0;
+                boolean diagonal = ar == ac;
+                if (!(straight && (p instanceof Rook || p instanceof Queen))
+                        && !(diagonal && (p instanceof Bishop || p instanceof Queen))) continue;
+                int rr = r + Integer.signum(dr), cc = c + Integer.signum(dc);
+                while (rr != target.getRow() || cc != target.getCol()) {
+                    if (squares[rr][cc] != null) break;
+                    rr += Integer.signum(dr); cc += Integer.signum(dc);
+                }
+                if (rr == target.getRow() && cc == target.getCol()) return true;
+            }
+        }
         return false;
     }
 
@@ -166,7 +237,43 @@ public class Board {
             }
         }
 
-        return fen.toString();
+        String rights = castlingRights();
+        return fen + " " + (sideToMove == Color.WHITE ? "w" : "b") + " " + rights + " "
+                + (enPassantTarget == null ? "-" : enPassantTarget.toString())
+                + " " + halfmoveClock + " " + fullmoveNumber;
+    }
+
+    private String castlingRights() {
+        StringBuilder rights = new StringBuilder();
+        for (Color color : new Color[] {Color.WHITE, Color.BLACK}) {
+            int row = color == Color.WHITE ? 7 : 0;
+            Piece king = squares[row][4];
+            if (!(king instanceof King) || king.getColor() != color || king.hasMoved()) continue;
+            for (int col : new int[] {7, 0}) {
+                Piece rook = squares[row][col];
+                if (rook instanceof Rook && rook.getColor() == color && !rook.hasMoved()) {
+                    char right = col == 7 ? 'K' : 'Q';
+                    rights.append(color == Color.WHITE ? right : Character.toLowerCase(right));
+                }
+            }
+        }
+        return rights.length() == 0 ? "-" : rights.toString();
+    }
+
+    public String getRepetitionKey() {
+        String[] fields = getFEN().split(" ");
+        String ep = "-";
+        if (enPassantTarget != null) {
+            int row = enPassantTarget.getRow() + (sideToMove == Color.WHITE ? 1 : -1);
+            for (int dc : new int[] {-1, 1}) {
+                Position from = new Position(row, enPassantTarget.getCol() + dc);
+                if (inBounds(from) && getPieceAt(from) instanceof Pawn
+                        && getPieceAt(from).getColor() == sideToMove && isLegalMove(from, enPassantTarget)) {
+                    ep = fields[3]; break;
+                }
+            }
+        }
+        return fields[0] + " " + fields[1] + " " + fields[2] + " " + ep;
     }
 
     /**
@@ -192,9 +299,13 @@ public class Board {
         Board cloned = new Board(true);
         for (int row = 0; row < 8; row++) {
             for (int col = 0; col < 8; col++) {
-                cloned.squares[row][col] = squares[row][col];
+                cloned.squares[row][col] = squares[row][col] == null ? null : squares[row][col].copy();
             }
         }
+        cloned.enPassantTarget = enPassantTarget;
+        cloned.sideToMove = sideToMove;
+        cloned.halfmoveClock = halfmoveClock;
+        cloned.fullmoveNumber = fullmoveNumber;
         return cloned;
     }
 }

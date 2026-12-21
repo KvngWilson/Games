@@ -1,61 +1,33 @@
-#!/bin/bash
-
-# Test runner script for all games
-
-JUNIT_JAR="junit-platform-console-standalone-1.10.1.jar"
-JUNIT_URL="https://repo1.maven.org/maven2/org/junit/platform/junit-platform-console-standalone/1.10.1/junit-platform-console-standalone-1.10.1.jar"
-
-# Download JUnit if not present
-if [ ! -f "$JUNIT_JAR" ]; then
-    echo "Downloading JUnit Platform Console Standalone..."
-    wget -q "$JUNIT_URL" -O "$JUNIT_JAR"
-    if [ $? -ne 0 ]; then
-        echo "Failed to download JUnit. Please download manually from:"
-        echo "$JUNIT_URL"
-        exit 1
+#!/usr/bin/env bash
+# Compile into an isolated directory and propagate every test failure.
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+root=$PWD
+version=1.10.1
+jar=${JUNIT_JAR:-"$root/junit-platform-console-standalone-$version.jar"}
+case "$jar" in /*) ;; *) jar="$root/$jar" ;; esac
+if [[ ! -s "$jar" ]]; then
+    url="https://repo.maven.apache.org/maven2/org/junit/platform/junit-platform-console-standalone/$version/junit-platform-console-standalone-$version.jar"
+    temp=$(mktemp "${jar}.XXXXXX")
+    trap 'rm -f -- "$temp"' EXIT
+    curl --fail --location --silent --show-error --connect-timeout 10 --max-time 120 "$url" -o "$temp"
+    mv -- "$temp" "$jar"
+    trap - EXIT
+fi
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+javac -encoding UTF-8 -d "$work" common/*.java common/{chess,shogi,go}/*.java
+status=0
+for game in Chess Shogi Go; do
+    echo "=== $game tests ==="
+    classes="$work/$game-classes"
+    mkdir -p "$classes"
+    sources=("$game/$game/"*.java)
+    if [[ -d "$game/$game/pieces" ]]; then sources+=("$game/$game/pieces/"*.java); fi
+    if javac -encoding UTF-8 -cp "$jar:$work" -d "$classes" "${sources[@]}" "$game/test/"*.java; then
+        java -jar "$jar" execute --class-path "$classes:$work" --scan-class-path="$classes" --include-classname='.*Test' --fail-if-no-tests || status=1
+    else
+        status=1
     fi
-    echo "JUnit downloaded successfully."
-fi
-
-echo "================================"
-echo "Running Chess Tests"
-echo "================================"
-cd Chess
-javac -cp "../$JUNIT_JAR:." Chess/*.java Chess/pieces/*.java test/*.java 2>&1
-if [ $? -eq 0 ]; then
-    java -jar "../$JUNIT_JAR" --class-path ".:test" --scan-class-path --include-classname ".*Test"
-else
-    echo "Chess compilation failed"
-fi
-cd ..
-
-echo ""
-echo "================================"
-echo "Running Shogi Tests"
-echo "================================"
-cd Shogi
-javac -cp "../$JUNIT_JAR:." Shogi/*.java Shogi/pieces/*.java test/*.java 2>&1
-if [ $? -eq 0 ]; then
-    java -jar "../$JUNIT_JAR" --class-path ".:test" --scan-class-path --include-classname ".*Test"
-else
-    echo "Shogi compilation failed"
-fi
-cd ..
-
-echo ""
-echo "================================"
-echo "Running Go Tests"
-echo "================================"
-cd Go
-javac -cp "../$JUNIT_JAR:." Go/*.java test/*.java 2>&1
-if [ $? -eq 0 ]; then
-    java -jar "../$JUNIT_JAR" --class-path ".:test" --scan-class-path --include-classname ".*Test"
-else
-    echo "Go compilation failed"
-fi
-cd ..
-
-echo ""
-echo "================================"
-echo "All Tests Complete"
-echo "================================"
+done
+exit "$status"

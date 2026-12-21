@@ -12,6 +12,7 @@ public class Bishop extends Piece {
 
     @Override
     public boolean isValidMove(Position from, Position to, Board board) {
+        if (from.equals(to)) return false;
         int rowDiff = to.getRow() - from.getRow();
         int colDiff = to.getCol() - from.getCol();
 

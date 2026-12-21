@@ -14,7 +14,6 @@ public class GoGame {
     private Player currentPlayer;
     private boolean gameOver;
     private Position lastMove;
-    private Position koPoint; // For ko rule
     private int consecutivePasses;
     
     public GoGame(int boardSize) {
@@ -28,7 +27,6 @@ public class GoGame {
         currentPlayer = blackPlayer; // Black moves first in Go
         gameOver = false;
         lastMove = null;
-        koPoint = null;
         consecutivePasses = 0;
     }
     
@@ -66,6 +64,7 @@ public class GoGame {
             
             if (input.equals("PASS")) {
                 System.out.println(currentPlayer.getName() + " passes.");
+                board.pass();
                 consecutivePasses++;
                 
                 if (consecutivePasses >= 2) {
@@ -125,115 +124,18 @@ public class GoGame {
     }
     
     private boolean makeMove(Position pos) {
-        // Check if position is valid
-        if (!board.isValidPosition(pos)) {
-            System.out.println("Position " + pos + " is out of bounds!");
+        Board.MoveResult result = board.play(pos, currentPlayer.getStoneColor());
+        if (result != Board.MoveResult.OK) {
+            System.out.println("Illegal move: " + result);
             return false;
         }
-        
-        // Check if position is empty
-        if (!board.isEmpty(pos)) {
-            System.out.println("Position " + pos + " is already occupied!");
-            return false;
-        }
-        
-        // Check for ko violation
-        if (koPoint != null && pos.equals(koPoint)) {
-            System.out.println("Ko violation! Cannot play at " + pos + " immediately after capture.");
-            return false;
-        }
-        
-        // Create a test board to check if move is legal
-        Board testBoard = board.copy();
-        testBoard.placeStone(pos, currentPlayer.getStoneColor());
-        
-        // Check for suicide (stone with no liberties)
-        if (testBoard.getLiberties(pos).isEmpty()) {
-            // Only legal if it captures opponent stones
-            boolean captures = false;
-            for (Position neighbor : board.getNeighbors(pos)) {
-                if (board.getStoneAt(neighbor) == currentPlayer.getStoneColor().opposite()) {
-                    Set<Position> group = testBoard.findGroup(neighbor);
-                    if (testBoard.getGroupLiberties(group).isEmpty()) {
-                        captures = true;
-                        break;
-                    }
-                }
-            }
-            
-            if (!captures) {
-                System.out.println("Suicide move! Stone would have no liberties.");
-                return false;
-            }
-        }
-        
-        // Apply the move to the real board
-        board.placeStone(pos, currentPlayer.getStoneColor());
-        
-        // Check for and remove captured stones
-        int capturesBefore = board.getCaptures(currentPlayer.getStoneColor());
-        removeCapturedStones(currentPlayer.getStoneColor().opposite());
-        int capturesAfter = board.getCaptures(currentPlayer.getStoneColor());
-        
-        // Set ko point if exactly one stone was captured and it's a ko situation
-        if (capturesAfter - capturesBefore == 1) {
-            // Check if this creates a ko position
-            Set<Position> capturedGroup = findSingleCapturedStone(pos, currentPlayer.getStoneColor().opposite());
-            if (capturedGroup != null && capturedGroup.size() == 1) {
-                // This might be a ko, store the captured position
-                koPoint = capturedGroup.iterator().next();
-            } else {
-                koPoint = null;
-            }
-        } else {
-            koPoint = null;
-        }
-        
         System.out.println("Move played at " + pos);
         return true;
     }
     
-    private void removeCapturedStones(Stone color) {
-        Set<Position> allPositions = new HashSet<>();
-        for (int i = 0; i < board.getSize(); i++) {
-            for (int j = 0; j < board.getSize(); j++) {
-                Position pos = new Position(i, j);
-                if (board.getStoneAt(pos) == color) {
-                    allPositions.add(pos);
-                }
-            }
-        }
-        
-        while (!allPositions.isEmpty()) {
-            Position start = allPositions.iterator().next();
-            Set<Position> group = board.findGroup(start);
-            Set<Position> liberties = board.getGroupLiberties(group);
-            
-            if (liberties.isEmpty()) {
-                // Remove the group
-                for (Position pos : group) {
-                    board.removeStone(pos);
-                    board.incrementCaptures(color.opposite());
-                }
-            }
-            
-            allPositions.removeAll(group);
-        }
-    }
+
     
-    private Set<Position> findSingleCapturedStone(Position movePos, Stone color) {
-        // Find if exactly one stone was captured by this move
-        for (Position neighbor : board.getNeighbors(movePos)) {
-            if (board.getStoneAt(neighbor) == color) {
-                Set<Position> group = board.findGroup(neighbor);
-                Set<Position> liberties = board.getGroupLiberties(group);
-                if (liberties.isEmpty() && group.size() == 1) {
-                    return group;
-                }
-            }
-        }
-        return null;
-    }
+
     
     private void switchPlayer() {
         currentPlayer = (currentPlayer == blackPlayer) ? whitePlayer : blackPlayer;
@@ -246,14 +148,14 @@ public class GoGame {
         int blackTerritory = countTerritory(Stone.BLACK);
         int whiteTerritory = countTerritory(Stone.WHITE);
         
-        double blackScore = blackTerritory + board.getCaptures(Stone.WHITE);
-        double whiteScore = whiteTerritory + board.getCaptures(Stone.BLACK) + 6.5; // Komi
+        double blackScore = blackTerritory + board.getCaptures(Stone.BLACK);
+        double whiteScore = whiteTerritory + board.getCaptures(Stone.WHITE) + 6.5; // Komi
         
         System.out.println("\nFinal Score:");
         System.out.println("Black: " + blackScore + " (territory: " + blackTerritory + 
-                          ", captures: " + board.getCaptures(Stone.WHITE) + ")");
+                          ", captures: " + board.getCaptures(Stone.BLACK) + ")");
         System.out.println("White: " + whiteScore + " (territory: " + whiteTerritory + 
-                          ", captures: " + board.getCaptures(Stone.BLACK) + 
+                          ", captures: " + board.getCaptures(Stone.WHITE) +
                           ", komi: 6.5)");
         
         if (blackScore > whiteScore) {
@@ -266,31 +168,7 @@ public class GoGame {
     }
     
     private int countTerritory(Stone color) {
-        // Simplified territory counting
-        // In a real Go game, this is more complex (need to determine dead stones)
-        int territory = 0;
-        
-        for (int i = 0; i < board.getSize(); i++) {
-            for (int j = 0; j < board.getSize(); j++) {
-                Position pos = new Position(i, j);
-                if (board.isEmpty(pos)) {
-                    // Check if the point is surrounded by stones of one color
-                    boolean surroundedByBlack = true;
-                    boolean surroundedByWhite = true;
-                    
-                    for (Position neighbor : board.getNeighbors(pos)) {
-                        Stone neighborStone = board.getStoneAt(neighbor);
-                        if (neighborStone != Stone.BLACK) surroundedByBlack = false;
-                        if (neighborStone != Stone.WHITE) surroundedByWhite = false;
-                    }
-                    
-                    if (surroundedByBlack && color == Stone.BLACK) territory++;
-                    if (surroundedByWhite && color == Stone.WHITE) territory++;
-                }
-            }
-        }
-        
-        return territory;
+        return board.countTerritory(color);
     }
     
     public static void main(String[] args) {

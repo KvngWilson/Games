@@ -88,6 +88,7 @@ public class ChessGUI extends JFrame {
         moveHistory = new MoveHistory();
         gameTimer = new GameTimer(5 * 60 * 1000, 5 * 60 * 1000); // 5 minutes per player
         drawChecker = new DrawChecker(moveHistory);
+        drawChecker.recordInitialPosition(board.getRepetitionKey());
         ratingSystem = new RatingSystem();
         
         // Set up player names and profiles
@@ -278,15 +279,16 @@ public class ChessGUI extends JFrame {
         Position from = selected;
         clearSelection();
 
+        Piece movedPiece = board.getPiece(from);
+        Piece capturedPiece = board.getCapturedPiece(from, pos);
         if (makeMove(from, pos)) {
             // Stop current player's timer
             gameTimer.stop();
             
             // Record move in history
-            Piece movedPiece = board.getPiece(pos);
-            Move move = new Move(from, pos, movedPiece, board.getPiece(from));
+            Move move = new Move(from, pos, movedPiece, capturedPiece);
             moveHistory.addMove(move);
-            drawChecker.updateAfterMove(move, board.getFEN());
+            drawChecker.updateAfterMove(move, board.getRepetitionKey());
             
             // Check for draws
             if (drawChecker.isThreefoldRepetition() || drawChecker.isFivefoldRepetition()) {
@@ -590,6 +592,7 @@ public class ChessGUI extends JFrame {
                 break;
         }
 
+        newPiece.markMoved();
         board.setPieceAt(position, newPiece);
     }
 
@@ -606,31 +609,7 @@ public class ChessGUI extends JFrame {
     }
 
     private boolean hasLegalMoves(Color color) {
-        for (int row = 0; row < 8; row++) {
-            for (int col = 0; col < 8; col++) {
-                Piece piece = board.getPiece(new Position(row, col));
-                if (piece != null && piece.getColor() == color) {
-                    Position from = new Position(row, col);
-                    for (int destRow = 0; destRow < 8; destRow++) {
-                        for (int destCol = 0; destCol < 8; destCol++) {
-                            Position to = new Position(destRow, destCol);
-                            if (from.equals(to)) {
-                                continue;
-                            }
-                            if (piece.isValidMove(from, to, board)) {
-                                Board testBoard = board.clone();
-                                testBoard.setPieceAt(to, piece);
-                                testBoard.setPieceAt(from, null);
-                                if (!testBoard.isInCheck(color)) {
-                                    return true;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        return false;
+        return board.hasLegalMoves(color);
     }
 
     private void startTimerThread() {

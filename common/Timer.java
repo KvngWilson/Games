@@ -10,6 +10,7 @@ public abstract class Timer {
     protected long startTime;
     protected boolean isRunning;
     protected final int numPlayers;
+    private final java.util.function.LongSupplier clock;
 
     /**
      * Create a timer for specified number of players
@@ -17,6 +18,12 @@ public abstract class Timer {
      * @param initialTime Initial time per player in milliseconds
      */
     public Timer(int numPlayers, long initialTime) {
+        this(numPlayers, initialTime, System::nanoTime);
+    }
+
+    protected Timer(int numPlayers, long initialTime, java.util.function.LongSupplier clock) {
+        if (numPlayers < 1 || initialTime < 0) throw new IllegalArgumentException("Invalid clock configuration");
+        this.clock = java.util.Objects.requireNonNull(clock);
         this.numPlayers = numPlayers;
         this.playerTimes = new long[numPlayers];
         for (int i = 0; i < numPlayers; i++) {
@@ -35,12 +42,14 @@ public abstract class Timer {
             throw new IllegalArgumentException("Invalid player index: " + playerIndex);
         }
         
+        if (isRunning && activePlayerIndex == playerIndex) return;
         if (isRunning && activePlayerIndex != -1) {
             stop();
         }
         
+        if (isTimeExpired(playerIndex)) return;
         activePlayerIndex = playerIndex;
-        startTime = System.currentTimeMillis();
+        startTime = clock.getAsLong();
         isRunning = true;
     }
 
@@ -52,7 +61,7 @@ public abstract class Timer {
             return;
         }
         
-        long elapsed = System.currentTimeMillis() - startTime;
+        long elapsed = elapsedMillis();
         updateTime(activePlayerIndex, elapsed);
         
         isRunning = false;
@@ -64,6 +73,8 @@ public abstract class Timer {
      * @param playerIndex Player to update
      * @param elapsed Elapsed time in milliseconds
      */
+    protected long elapsedMillis() { return Math.max(0, (clock.getAsLong() - startTime) / 1_000_000); }
+
     protected abstract void updateTime(int playerIndex, long elapsed);
 
     /**
@@ -77,7 +88,7 @@ public abstract class Timer {
         }
         
         if (isRunning && activePlayerIndex == playerIndex) {
-            long elapsed = System.currentTimeMillis() - startTime;
+            long elapsed = elapsedMillis();
             return Math.max(0, playerTimes[playerIndex] - elapsed);
         }
         

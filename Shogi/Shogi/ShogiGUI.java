@@ -610,13 +610,9 @@ public class ShogiGUI extends JFrame {
         if (selectedDrop != null) {
             String code = selectedDrop;
             selectedDrop = null;
-            ShogiPiece dropped = currentPlayer.getFromHand(code);
-            if (board.isLegalDrop(dropped, pos, currentPlayer.getColor())) {
-                dropped.setColor(currentPlayer.getColor());
-                dropped.setPromoted(false);
-                board.placePiece(pos, dropped);
-                currentPlayer.removeFromHand(code);
-                moveHistory.addMove(new Move(pos, dropped.copy()));
+            Move drop = board.drop(currentPlayer,code,pos);
+            if (drop != null) {
+                moveHistory.addMove(drop);
                 finishTurn();
             } else setStatus("Invalid drop.");
             boardPanel.repaint();
@@ -683,45 +679,12 @@ public class ShogiGUI extends JFrame {
     }
 
     private boolean makeMove(Position from, Position to) {
+        if (!board.isLegalMove(from,to,currentPlayer.getColor())) return false;
         ShogiPiece piece = board.getPiece(from);
-        if (piece == null) {
-            return false;
-        }
-
-        if (piece.getColor() != currentPlayer.getColor()) {
-            return false;
-        }
-
-        if (!board.isLegalMove(from, to, currentPlayer.getColor())) {
-            return false;
-        }
-
-        ShogiPiece targetPiece = board.getPiece(to);
-        ShogiPiece capturedPiece = null;
-        if (targetPiece != null) {
-            if (targetPiece.getColor() == currentPlayer.getColor()) {
-                return false;
-            }
-            capturedPiece = board.capturePiece(to);
-            capturedPiece.setPromoted(false);
-            currentPlayer.addToHand(capturedPiece);
-        }
-
-        board.movePiece(from, to);
-
-        boolean promoted = false;
-        if (!piece.isPromoted() && piece.canPromote(from, to)
-                && (board.isInPromotionZone(from, piece.getColor()) || board.isInPromotionZone(to, piece.getColor()))) {
-            if (shouldPromote(piece, from, to)) {
-                piece.promote();
-                promoted = true;
-            }
-        }
-
-        // Record move in move history
-        Move move = new Move(from, to, piece.copy(), capturedPiece == null ? null : capturedPiece.copy(), promoted);
+        boolean promote = board.canPromoteMove(from,to) && shouldPromote(piece,from,to);
+        Move move = board.play(currentPlayer,from,to,promote);
+        if (move == null) return false;
         moveHistory.addMove(move);
-        
         return true;
     }
 

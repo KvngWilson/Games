@@ -7,13 +7,13 @@ import java.awt.event.*;
 import java.awt.geom.*;
 
 public class GoGUI extends JFrame {
-    private Board board;
+    private Board board; // read-only presentation snapshot
+    private GoSession session;
     private Player blackPlayer;
     private Player whitePlayer;
     private Player currentPlayer;
     private JLabel statusLabel;
     private BoardPanel boardPanel;
-    private int consecutivePasses;
     private boolean gameOver;
     
     private static final int CELL_SIZE = 35;
@@ -26,11 +26,11 @@ public class GoGUI extends JFrame {
     }
     
     private void initializeGame(int boardSize) {
-        board = new Board(boardSize);
+        session = new GoSession(boardSize);
+        board = session.snapshot();
         blackPlayer = new Player("Black", Stone.BLACK);
         whitePlayer = new Player("White", Stone.WHITE);
         currentPlayer = blackPlayer;
-        consecutivePasses = 0;
         gameOver = false;
     }
     
@@ -89,11 +89,11 @@ public class GoGUI extends JFrame {
     private void handlePass() {
         if (gameOver) return;
         
-        board.pass();
-        consecutivePasses++;
+        session.submit(new GoSession.Pass());
+        board = session.snapshot();
         JOptionPane.showMessageDialog(this, currentPlayer.getName() + " passes.");
         
-        if (consecutivePasses >= 2) {
+        if (session.isFinished()) {
             endGame();
         } else {
             switchPlayer();
@@ -108,6 +108,7 @@ public class GoGUI extends JFrame {
         Player winner = (currentPlayer == blackPlayer) ? whitePlayer : blackPlayer;
         JOptionPane.showMessageDialog(this, 
             currentPlayer.getName() + " resigns!\n" + winner.getName() + " wins!");
+        session.submit(new GoSession.Resign());
         gameOver = true;
         updateStatus();
     }
@@ -157,17 +158,17 @@ public class GoGUI extends JFrame {
     }
     
     private void switchPlayer() {
-        currentPlayer = (currentPlayer == blackPlayer) ? whitePlayer : blackPlayer;
+        currentPlayer = session.nextPlayer() == Stone.BLACK ? blackPlayer : whitePlayer;
     }
     
     private boolean makeMove(Position pos) {
         if (gameOver) return false;
-        Board.MoveResult result = board.play(pos, currentPlayer.getStoneColor());
+        Board.MoveResult result = session.submit(new GoSession.Place(pos));
         if (result != Board.MoveResult.OK) {
             JOptionPane.showMessageDialog(this, "Illegal move: " + result);
             return false;
         }
-        consecutivePasses = 0;
+        board = session.snapshot();
         switchPlayer();
         updateStatus();
         return true;

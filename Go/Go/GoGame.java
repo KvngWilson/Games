@@ -8,26 +8,26 @@ import java.util.List;
 import java.util.ArrayList;
 
 public class GoGame {
-    private Board board;
+    private Board board; // read-only presentation snapshot
+    private GoSession session;
     private Player blackPlayer;
     private Player whitePlayer;
     private Player currentPlayer;
     private boolean gameOver;
     private Position lastMove;
-    private int consecutivePasses;
     
     public GoGame(int boardSize) {
         initializeGame(boardSize);
     }
     
     private void initializeGame(int boardSize) {
-        board = new Board(boardSize);
+        session = new GoSession(boardSize);
+        board = session.snapshot();
         blackPlayer = new Player("Black", Stone.BLACK);
         whitePlayer = new Player("White", Stone.WHITE);
         currentPlayer = blackPlayer; // Black moves first in Go
         gameOver = false;
         lastMove = null;
-        consecutivePasses = 0;
     }
     
     public void start() {
@@ -58,16 +58,17 @@ public class GoGame {
                 System.out.println(currentPlayer.getName() + " resigns!");
                 Player winner = (currentPlayer == blackPlayer) ? whitePlayer : blackPlayer;
                 System.out.println(winner.getName() + " wins by resignation!");
+                session.submit(new GoSession.Resign());
                 gameOver = true;
                 break;
             }
             
             if (input.equals("PASS")) {
                 System.out.println(currentPlayer.getName() + " passes.");
-                board.pass();
-                consecutivePasses++;
+                session.submit(new GoSession.Pass());
+                board = session.snapshot();
                 
-                if (consecutivePasses >= 2) {
+                if (session.isFinished()) {
                     endGame();
                     gameOver = true;
                 } else {
@@ -99,7 +100,6 @@ public class GoGame {
                 
                 if (makeMove(movePos)) {
                     lastMove = movePos;
-                    consecutivePasses = 0; // Reset passes on valid move
                     switchPlayer();
                 }
                 
@@ -124,11 +124,12 @@ public class GoGame {
     }
     
     private boolean makeMove(Position pos) {
-        Board.MoveResult result = board.play(pos, currentPlayer.getStoneColor());
+        Board.MoveResult result = session.submit(new GoSession.Place(pos));
         if (result != Board.MoveResult.OK) {
             System.out.println("Illegal move: " + result);
             return false;
         }
+        board = session.snapshot();
         System.out.println("Move played at " + pos);
         return true;
     }
@@ -138,7 +139,7 @@ public class GoGame {
 
     
     private void switchPlayer() {
-        currentPlayer = (currentPlayer == blackPlayer) ? whitePlayer : blackPlayer;
+        currentPlayer = session.nextPlayer() == Stone.BLACK ? blackPlayer : whitePlayer;
     }
     
     private void endGame() {

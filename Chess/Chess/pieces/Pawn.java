@@ -5,7 +5,6 @@ import Chess.Color;
 import Chess.Position;
 
 public class Pawn extends Piece {
-    private boolean hasMoved = false;
 
     public Pawn(Color color) {
         super(color);
@@ -24,14 +23,12 @@ public class Pawn extends Piece {
             if (rowDiff == forwardDirection) {
                 // One square forward
                 if (board.isEmpty(to)) {
-                    hasMoved = true;
                     return true;
                 }
-            } else if (rowDiff == 2 * forwardDirection && !hasMoved) {
+            } else if (rowDiff == 2 * forwardDirection && !hasMoved() && from.getRow() == (color == Color.WHITE ? 6 : 1)) {
                 // Two squares forward on first move
                 Position intermediate = new Position(from.getRow() + forwardDirection, from.getCol());
                 if (board.isEmpty(intermediate) && board.isEmpty(to)) {
-                    hasMoved = true;
                     return true;
                 }
             }
@@ -40,12 +37,10 @@ public class Pawn extends Piece {
         else if (Math.abs(colDiff) == 1 && rowDiff == forwardDirection) {
             // Normal capture
             if (board.isEnemy(to, color)) {
-                hasMoved = true;
                 return true;
             }
             // En passant
             if (isEnPassantCapture(from, to, board)) {
-                hasMoved = true;
                 return true;
             }
         }
@@ -54,9 +49,7 @@ public class Pawn extends Piece {
     }
 
     public boolean isEnPassantCapture(Position from, Position to, Board board) {
-        // Simplified en passant logic
-        // In full implementation, need to track previous move
-        return false;
+        return board.isEnPassantCapture(from, to, color);
     }
 
     public boolean shouldPromote(Position to) {

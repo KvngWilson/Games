@@ -11,6 +11,7 @@ import java.util.Map;
 public class DrawChecker {
     private MoveHistory moveHistory;
     private Map<String, Integer> positionCounts; // Tracks position repetitions
+    private String currentKey;
     private int halfmovesSinceCaptureOrPawn; // For 50-move rule
 
     public DrawChecker(MoveHistory moveHistory) {
@@ -50,19 +51,21 @@ public class DrawChecker {
      * Check if threefold repetition has occurred (draw)
      */
     public boolean isThreefoldRepetition() {
-        return positionCounts.values().stream().anyMatch(count -> count >= 3);
+        return getCurrentPositionCount(currentKey) >= 3;
     }
 
     /**
      * Check if fivefold repetition has occurred (automatic draw)
      */
     public boolean isFivefoldRepetition() {
-        return positionCounts.values().stream().anyMatch(count -> count >= 5);
+        return getCurrentPositionCount(currentKey) >= 5;
     }
 
     /**
      * Check if game should end in draw
      */
+    public boolean isSeventyFiveMoveRuleDraw() { return halfmovesSinceCaptureOrPawn >= 150; }
+
     public boolean isDrawByRule() {
         return isFiftyMoveRuleDraw() || isThreefoldRepetition();
     }
@@ -85,6 +88,7 @@ public class DrawChecker {
      * Increment position count
      */
     private void incrementPositionCount(String boardFEN) {
+        currentKey = boardFEN;
         positionCounts.put(boardFEN, positionCounts.getOrDefault(boardFEN, 0) + 1);
     }
 
@@ -93,6 +97,7 @@ public class DrawChecker {
      */
     public void reset() {
         positionCounts.clear();
+        currentKey = null;
         halfmovesSinceCaptureOrPawn = 0;
     }
 
@@ -107,6 +112,7 @@ public class DrawChecker {
      * Undo the last move
      */
     public void undoLastMove(Move move, String previousBoardFEN, String currentBoardFEN) {
+        currentKey = previousBoardFEN;
         // Decrease position count for current position
         int count = positionCounts.getOrDefault(currentBoardFEN, 1);
         if (count > 1) {

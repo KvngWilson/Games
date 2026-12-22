@@ -677,6 +677,7 @@ public class ShogiGUI extends JFrame {
         if (!board.hasLegalMoves(opponent == Color.BLACK ? sente : gote)) {
             setStatus(currentPlayer.getColor() + " wins! Opponent has no legal move.");
             gameOver = true;
+            currentPlayer = opponent == Color.BLACK ? sente : gote;
             timerUpdateThread.stop();
         } else {
             switchPlayer();

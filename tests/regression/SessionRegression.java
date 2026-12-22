@@ -6,6 +6,8 @@ public final class SessionRegression {
         s.snapshot().removeStone(p);
         if(s.submit(new Go.GoSession.Place(p))!=Go.Board.MoveResult.OCCUPIED||s.history().size()!=1)throw new AssertionError("snapshot isolation");
         s.submit(new Go.GoSession.Pass()); s.submit(new Go.GoSession.Pass());
+        if(s.isFinished() || s.phase()!=Go.GoSession.Phase.SCORING)throw new AssertionError("scoring phase");
+        s.submit(new Go.GoSession.AcceptScore()); s.submit(new Go.GoSession.AcceptScore());
         if(!s.isFinished()||s.submit(new Go.GoSession.Place(new Go.Position(1,1)))!=Go.Board.MoveResult.INVALID)throw new AssertionError("terminal state");
         Shogi.Board b=new Shogi.Board(); b.setupInitialPosition();
         Shogi.Player player=new Shogi.Player("Sente",Shogi.Color.BLACK);

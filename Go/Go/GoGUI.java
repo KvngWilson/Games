@@ -26,7 +26,8 @@ public class GoGUI extends JFrame {
     }
     
     private void initializeGame(int boardSize) {
-        session = new GoSession(boardSize);
+        session = new GoSession(boardSize, Board.KoRule.valueOf(System.getProperty("games.go.ko","SIMPLE")),
+            Board.ScoringRule.valueOf(System.getProperty("games.go.scoring","TERRITORY")), Double.parseDouble(System.getProperty("games.go.komi","6.5")));
         board = session.snapshot();
         blackPlayer = new Player("Black", Stone.BLACK);
         whitePlayer = new Player("White", Stone.WHITE);
@@ -56,6 +57,12 @@ public class GoGUI extends JFrame {
         JButton newGameButton = new JButton("New Game");
         newGameButton.addActionListener(e -> handleNewGame());
         
+        JButton accept = new JButton("Accept score");
+        accept.addActionListener(e -> scoringAction(new GoSession.AcceptScore()));
+        JButton resume = new JButton("Resume play");
+        resume.addActionListener(e -> scoringAction(new GoSession.Resume()));
+        controlPanel.add(accept);
+        controlPanel.add(resume);
         controlPanel.add(passButton);
         controlPanel.add(resignButton);
         controlPanel.add(newGameButton);
@@ -78,6 +85,7 @@ public class GoGUI extends JFrame {
         if (gameOver) {
             return "Game Over";
         }
+        if (session.phase()==GoSession.Phase.SCORING) return currentPlayer.getName()+" scoring: click dead groups or accept. "+session.score();
         return currentPlayer.getName() + "'s turn - Captures: Black " + 
                board.getCaptures(Stone.BLACK) + ", White " + board.getCaptures(Stone.WHITE);
     }
@@ -89,19 +97,20 @@ public class GoGUI extends JFrame {
     private void handlePass() {
         if (gameOver) return;
         
+        if (session.phase()!=GoSession.Phase.PLAY) return;
         session.submit(new GoSession.Pass());
-        board = session.snapshot();
-        JOptionPane.showMessageDialog(this, currentPlayer.getName() + " passes.");
-        
-        if (session.isFinished()) {
-            endGame();
-        } else {
-            switchPlayer();
-            updateStatus();
-            boardPanel.repaint();
-        }
+        board=session.snapshot();
+        switchPlayer(); updateStatus(); boardPanel.repaint();
     }
-    
+
+    private void scoringAction(GoSession.Action action) {
+        if (session.phase()!=GoSession.Phase.SCORING) return;
+        if (session.submit(action)!=Board.MoveResult.OK) return;
+        switchPlayer();
+        if (session.isFinished()) endGame();
+        updateStatus(); boardPanel.repaint();
+    }
+
     private void handleResign() {
         if (gameOver) return;
         
@@ -126,21 +135,9 @@ public class GoGUI extends JFrame {
     private void endGame() {
         gameOver = true;
         
-        // Calculate territory (simplified)
-        int blackTerritory = countTerritory(Stone.BLACK);
-        int whiteTerritory = countTerritory(Stone.WHITE);
-        
-        Board.Score score = board.score(Board.ScoringRule.TERRITORY, 6.5, java.util.Set.of());
-        double blackScore = score.black();
-        double whiteScore = score.white();
-        
-        String message = "Both players passed. Game over!\n\n" +
-                        "Final Score:\n" +
-                        "Black: " + blackScore + " (territory: " + blackTerritory + 
-                        ", captures: " + board.getCaptures(Stone.BLACK) + ")\n" +
-                        "White: " + whiteScore + " (territory: " + whiteTerritory + 
-                        ", captures: " + board.getCaptures(Stone.WHITE) + ", komi: 6.5)\n\n";
-        
+        Board.Score score=session.score();
+        double blackScore=score.black(), whiteScore=score.white();
+        String message="Agreed final score ("+session.scoringRule()+", komi "+session.komi()+"):\n"+score+"\n";
         if (blackScore > whiteScore) {
             message += "Black wins by " + (blackScore - whiteScore) + " points!";
         } else if (whiteScore > blackScore) {
@@ -163,6 +160,7 @@ public class GoGUI extends JFrame {
     
     private boolean makeMove(Position pos) {
         if (gameOver) return false;
+        if (session.phase()==GoSession.Phase.SCORING) { scoringAction(new GoSession.MarkDead(pos)); return true; }
         Board.MoveResult result = session.submit(new GoSession.Place(pos));
         if (result != Board.MoveResult.OK) {
             JOptionPane.showMessageDialog(this, "Illegal move: " + result);
@@ -242,6 +240,7 @@ public class GoGUI extends JFrame {
                         int x = MARGIN + col * CELL_SIZE;
                         int y = MARGIN + row * CELL_SIZE;
                         drawStone(g2d, x, y, stone);
+                        if (session.deadStones().contains(pos)) { g2d.setColor(Color.RED); g2d.drawLine(x-8,y-8,x+8,y+8); g2d.drawLine(x-8,y+8,x+8,y-8); }
                     }
                 }
             }

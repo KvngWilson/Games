@@ -173,9 +173,17 @@ public class ChessGame {
             }
 
             if (input.equalsIgnoreCase("draw")) {
-                System.out.println("Draw offer (normally opponent would accept/decline, accepting for demo)");
-                gameOver = true;
-                break;
+                if (drawChecker.isDrawByRule()) {
+                    System.out.println("Draw claimed."); gameOver = true; break;
+                }
+                if (computerOpponent) { System.out.println("Computer draw agreement unavailable."); continue; }
+                System.out.print("Opponent accepts draw? (y/n): ");
+                if (scanner.hasNextLine() && scanner.nextLine().trim().equalsIgnoreCase("y")) {
+                    if (gameTimer != null && gameTimer.isTimeExpired(currentPlayer.getColor())) timeout();
+                    else { System.out.println("Draw agreed."); gameOver = true; }
+                    break;
+                }
+                continue;
             }
 
             if (input.equalsIgnoreCase("time") && gameTimer != null) {
@@ -203,22 +211,14 @@ public class ChessGame {
 
                     Color opponent = (currentPlayer.getColor() == Color.WHITE) ? Color.BLACK : Color.WHITE;
 
-                    // Check for draws (50-move rule, threefold repetition)
-                    if (drawChecker.isThreefoldRepetition()) {
-                        board.printBoard();
-                        System.out.println("Threefold repetition! Game drawn.");
-                        gameOver = true;
-                    } else if (drawChecker.isFiftyMoveRuleDraw()) {
-                        board.printBoard();
-                        System.out.println("50-move rule! Game drawn.");
-                        gameOver = true;
-                    } else if (isCheckmate(opponent)) {
+                    // Mate has priority over automatic draw conditions.
+                    if (isCheckmate(opponent)) {
                         board.printBoard();
                         System.out.println("Checkmate! " + currentPlayer.getColor() + " wins!");
                         gameOver = true;
-                    } else if (isStalemate(opponent)) {
+                    } else if (isStalemate(opponent) || drawChecker.isFivefoldRepetition() || drawChecker.isSeventyFiveMoveRuleDraw()) {
                         board.printBoard();
-                        System.out.println("Stalemate! Game drawn.");
+                        System.out.println("Automatic draw.");
                         gameOver = true;
                     } else {
                         switchPlayer();

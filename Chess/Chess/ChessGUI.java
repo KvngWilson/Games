@@ -174,7 +174,7 @@ public class ChessGUI extends JFrame {
         resignButton.addActionListener(e -> handleResign());
         controlPanel.add(resignButton);
         
-        JButton drawButton = new JButton("Offer Draw");
+        JButton drawButton = new JButton("Draw / Claim");
         drawButton.setFont(new Font("SansSerif", Font.BOLD, 14));
         drawButton.addActionListener(e -> handleOfferDraw());
         controlPanel.add(drawButton);
@@ -313,26 +313,12 @@ public class ChessGUI extends JFrame {
             moveHistory.addMove(move);
             drawChecker.updateAfterMove(move, board.getRepetitionKey());
             
-            // Check for draws
-            if (drawChecker.isThreefoldRepetition() || drawChecker.isFivefoldRepetition()) {
-                setStatus("Draw by repetition!");
-                gameOver = true;
-                refreshDisplay();
-                return;
-            }
-            if (drawChecker.isFiftyMoveRuleDraw()) {
-                setStatus("Draw by 50-move rule!");
-                gameOver = true;
-                refreshDisplay();
-                return;
-            }
-            
             Color opponent = (currentPlayer.getColor() == Color.WHITE) ? Color.BLACK : Color.WHITE;
             if (isCheckmate(opponent)) {
                 setStatus("Checkmate! " + currentPlayer.getColor() + " wins!");
                 gameOver = true;
-            } else if (isStalemate(opponent)) {
-                setStatus("Stalemate! Game drawn.");
+            } else if (isStalemate(opponent) || drawChecker.isFivefoldRepetition() || drawChecker.isSeventyFiveMoveRuleDraw()) {
+                setStatus("Automatic draw.");
                 gameOver = true;
             } else {
                 switchPlayer();
@@ -408,7 +394,8 @@ public class ChessGUI extends JFrame {
             JOptionPane.WARNING_MESSAGE
         );
         
-        if (confirm == JOptionPane.YES_OPTION) {
+        if (!gameOver && confirm == JOptionPane.YES_OPTION) {
+            gameTimer.pause();
             Color winner = (currentPlayer.getColor() == Color.WHITE) ? Color.BLACK : Color.WHITE;
             setStatus(currentPlayer.getColor() + " resigned. " + winner + " wins!");
             gameOver = true;
@@ -449,7 +436,7 @@ public class ChessGUI extends JFrame {
         
         Color opponent = (currentPlayer.getColor() == Color.WHITE) ? Color.BLACK : Color.WHITE;
         
-        int response = JOptionPane.showConfirmDialog(
+        int response = drawChecker.isDrawByRule() ? JOptionPane.YES_OPTION : JOptionPane.showConfirmDialog(
             this,
             currentPlayer.getColor() + " offers a draw. Does " + opponent + " accept?",
             "Draw Offer",
@@ -457,7 +444,8 @@ public class ChessGUI extends JFrame {
             JOptionPane.QUESTION_MESSAGE
         );
         
-        if (response == JOptionPane.YES_OPTION) {
+        if (!gameOver && response == JOptionPane.YES_OPTION) {
+            gameTimer.pause();
             setStatus("Draw agreed by both players.");
             gameOver = true;
             

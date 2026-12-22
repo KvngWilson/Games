@@ -21,7 +21,8 @@ public class GoGame {
     }
     
     private void initializeGame(int boardSize) {
-        session = new GoSession(boardSize);
+        session = new GoSession(boardSize, Board.KoRule.valueOf(System.getProperty("games.go.ko","SIMPLE")),
+            Board.ScoringRule.valueOf(System.getProperty("games.go.scoring","TERRITORY")), Double.parseDouble(System.getProperty("games.go.komi","6.5")));
         board = session.snapshot();
         blackPlayer = new Player("Black", Stone.BLACK);
         whitePlayer = new Player("White", Stone.WHITE);
@@ -66,6 +67,22 @@ public class GoGame {
                 break;
             }
             
+            if (session.phase() == GoSession.Phase.SCORING) {
+                if (input.equals("ACCEPT")) session.submit(new GoSession.AcceptScore());
+                else if (input.equals("RESUME")) session.submit(new GoSession.Resume());
+                else if (input.startsWith("DEAD ")) {
+                    try {
+                        String square=input.substring(5).trim();
+                        int col=square.charAt(0)-'A'; if (square.charAt(0)>'I') col--;
+                        if (session.submit(new GoSession.MarkDead(new Position(Integer.parseInt(square.substring(1))-1,col))) != Board.MoveResult.OK)
+                            System.out.println("Select an occupied intersection.");
+                    } catch (RuntimeException ex) { System.out.println("Use DEAD D4."); }
+                } else { System.out.println("Use DEAD D4, ACCEPT or RESUME."); continue; }
+                switchPlayer();
+                if (session.isFinished()) { endGame(); gameOver=true; }
+                else if (session.phase()==GoSession.Phase.SCORING) System.out.println("Proposed score: "+session.score()+" Dead: "+session.deadStones());
+                continue;
+            }
             if (input.equals("PASS")) {
                 System.out.println(currentPlayer.getName() + " passes.");
                 session.submit(new GoSession.Pass());
@@ -76,6 +93,7 @@ public class GoGame {
                     gameOver = true;
                 } else {
                     switchPlayer();
+                    if (session.phase()==GoSession.Phase.SCORING) System.out.println("Scoring: DEAD D4, ACCEPT or RESUME. Both players must accept.");
                 }
                 continue;
             }
@@ -148,21 +166,9 @@ public class GoGame {
     private void endGame() {
         System.out.println("\nBoth players passed. Game over!");
         
-        // Calculate territory (simplified)
-        int blackTerritory = countTerritory(Stone.BLACK);
-        int whiteTerritory = countTerritory(Stone.WHITE);
-        
-        Board.Score score = board.score(Board.ScoringRule.TERRITORY, 6.5, java.util.Set.of());
-        double blackScore = score.black();
-        double whiteScore = score.white(); // Komi
-        
-        System.out.println("\nFinal Score:");
-        System.out.println("Black: " + blackScore + " (territory: " + blackTerritory + 
-                          ", captures: " + board.getCaptures(Stone.BLACK) + ")");
-        System.out.println("White: " + whiteScore + " (territory: " + whiteTerritory + 
-                          ", captures: " + board.getCaptures(Stone.WHITE) +
-                          ", komi: 6.5)");
-        
+        Board.Score score = session.score();
+        double blackScore=score.black(), whiteScore=score.white();
+        System.out.println("Final score ("+session.scoringRule()+", komi "+session.komi()+"): "+score);
         if (blackScore > whiteScore) {
             System.out.println("\nBlack wins by " + (blackScore - whiteScore) + " points!");
         } else if (whiteScore > blackScore) {

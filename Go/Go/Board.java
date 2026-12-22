@@ -159,7 +159,7 @@ public class Board {
         if (pos == null || color == null || color == Stone.EMPTY || !isValidPosition(pos)) return MoveResult.INVALID;
         if (!isEmpty(pos)) return MoveResult.OCCUPIED;
         if (pos.equals(koPoint)) return MoveResult.KO;
-        Board next = copy();
+        Board next = copyPosition();
         next.placeStone(pos, color);
         Set<Position> captured = new HashSet<>();
         for (Position neighbor : next.getNeighbors(pos)) {
@@ -176,10 +176,11 @@ public class Board {
         if (liberties.isEmpty()) return MoveResult.SUICIDE;
         next.koPoint = captured.size() == 1 && own.size() == 1 && liberties.size() == 1
                 ? captured.iterator().next() : null;
-        String previous = positionKey();
-        String resulting = next.positionKey();
-        if (koRule == KoRule.POSITIONAL_SUPERKO && (history.contains(resulting) || previous.equals(resulting))) return MoveResult.SUPERKO;
-        history.add(previous); history.add(resulting);
+        if (koRule == KoRule.POSITIONAL_SUPERKO) {
+            String previous=positionKey(), resulting=next.positionKey();
+            if(history.contains(resulting)||previous.equals(resulting))return MoveResult.SUPERKO;
+            history.add(previous);history.add(resulting);
+        }
         grid = next.grid;
         blackCaptures = next.blackCaptures;
         whiteCaptures = next.whiteCaptures;
@@ -197,7 +198,7 @@ public class Board {
     public Score score(ScoringRule rule, double komi, Set<Position> agreedDead) {
         java.util.Objects.requireNonNull(rule);
         if (!Double.isFinite(komi)) throw new IllegalArgumentException("Invalid komi");
-        Board b = copy();
+        Board b = copyPosition();
         Set<Position> dead = new HashSet<>();
         for (Position p : agreedDead) {
             if (p == null || !isValidPosition(p) || isEmpty(p)) throw new IllegalArgumentException("Invalid dead stone");
@@ -289,8 +290,14 @@ public class Board {
     }
     
     public Board copy() {
-        Board copy = new Board(size, koRule);
+        Board copy = copyPosition();
         copy.history.addAll(history);
+        return copy;
+    }
+
+    /** A trial board does not require repetition history; only the live board validates it. */
+    private Board copyPosition() {
+        Board copy = new Board(size, koRule);
         copy.koPoint = koPoint;
         copy.blackCaptures = this.blackCaptures;
         copy.whiteCaptures = this.whiteCaptures;

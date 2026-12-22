@@ -306,7 +306,7 @@ public class ShogiEngine {
      */
     public synchronized void shutdown() {
         isInitialized = false;
-        if (transport != null) transport.close();
+        if (transport != null) transport.quit();
     }
     
     private void sendCommand(String command) throws IOException {

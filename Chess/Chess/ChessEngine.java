@@ -303,7 +303,7 @@ public class ChessEngine {
      */
     public synchronized void shutdown() {
         isReady = false;
-        if (transport != null) transport.close();
+        if (transport != null) transport.quit();
     }
     
     /**

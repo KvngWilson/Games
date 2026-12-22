@@ -244,6 +244,7 @@ public class GoGUI extends JFrame {
             drawStarPoints(g2d);
             
             // Draw stones
+            var dead = session.deadStones();
             for (int row = 0; row < board.getSize(); row++) {
                 for (int col = 0; col < board.getSize(); col++) {
                     Position pos = new Position(row, col);
@@ -253,7 +254,7 @@ public class GoGUI extends JFrame {
                         int x = MARGIN + col * CELL_SIZE;
                         int y = MARGIN + row * CELL_SIZE;
                         drawStone(g2d, x, y, stone);
-                        if (session.deadStones().contains(pos)) { g2d.setColor(Color.RED); g2d.drawLine(x-8,y-8,x+8,y+8); g2d.drawLine(x-8,y+8,x+8,y-8); }
+                        if (dead.contains(pos)) { g2d.setColor(Color.RED); g2d.drawLine(x-8,y-8,x+8,y+8); g2d.drawLine(x-8,y+8,x+8,y-8); }
                     }
                 }
             }

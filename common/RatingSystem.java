@@ -154,31 +154,31 @@ public class RatingSystem implements Serializable {
      * Save ratings to file
      */
     private void saveRatings() {
-        try (ObjectOutputStream oos = new ObjectOutputStream(
-                new FileOutputStream(ratingsFile))) {
-            oos.writeObject(playerRatings);
-            oos.writeObject(gamesPlayed);
-        } catch (IOException e) {
-            System.err.println("Failed to save ratings: " + e.getMessage());
+        StringBuilder out=new StringBuilder("GAMES-SIMPLE-RATINGS/1\n");
+        for(var e:playerRatings.entrySet()) {
+            String name=Base64.getUrlEncoder().withoutPadding().encodeToString(e.getKey().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            out.append(name).append(' ').append(e.getValue()).append(' ').append(gamesPlayed.getOrDefault(e.getKey(),0)).append('\n');
         }
+        try {GameFiles.write(java.nio.file.Path.of(ratingsFile),out.toString());}
+        catch(IOException e){System.err.println("Failed to save ratings: "+e.getMessage());}
     }
 
-    /**
-     * Load ratings from file
-     */
-    @SuppressWarnings("unchecked")
     private void loadRatings() {
-        try (ObjectInputStream ois = new ObjectInputStream(
-                new FileInputStream(ratingsFile))) {
-            Map<String, Integer> loadedRatings = (Map<String, Integer>) ois.readObject();
-            Map<String, Integer> loadedGames = (Map<String, Integer>) ois.readObject();
-            playerRatings.putAll(loadedRatings);
-            gamesPlayed.putAll(loadedGames);
-        } catch (FileNotFoundException e) {
-            // File doesn't exist yet, use empty maps
-        } catch (IOException | ClassNotFoundException e) {
-            System.err.println("Failed to load ratings: " + e.getMessage());
-        }
+        var path=java.nio.file.Path.of(ratingsFile);
+        if(!java.nio.file.Files.exists(path))return;
+        try {
+            String[] rows=GameFiles.read(path).strip().split("\\R");
+            if(!rows[0].equals("GAMES-SIMPLE-RATINGS/1"))throw new IllegalArgumentException("Unsupported rating format");
+            Map<String,Integer> rs=new HashMap<>(), gs=new HashMap<>();
+            for(int i=1;i<rows.length;i++){
+                String[] a=rows[i].split(" ",-1);if(a.length!=3)throw new IllegalArgumentException("Invalid rating row");
+                String name=new String(Base64.getUrlDecoder().decode(a[0]),java.nio.charset.StandardCharsets.UTF_8);
+                int rating=Integer.parseInt(a[1]), games=Integer.parseInt(a[2]);
+                if(name.isBlank()||games<0||rs.putIfAbsent(name,rating)!=null)throw new IllegalArgumentException("Invalid rating row");
+                gs.put(name,games);
+            }
+            playerRatings.putAll(rs);gamesPlayed.putAll(gs);
+        }catch(IOException|IllegalArgumentException e){System.err.println("Failed to load ratings: "+e.getMessage());}
     }
 
     /**

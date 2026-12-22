@@ -11,7 +11,7 @@ public class ShogiGame {
     private Player gote; // Second player (white pieces)
     private Player currentPlayer;
     private boolean gameOver;
-    private final RepetitionTracker repetitions = new RepetitionTracker();
+    private ShogiSession session;
     private Scanner scanner;
 
     public ShogiGame() {
@@ -24,8 +24,7 @@ public class ShogiGame {
         gote = new Player("Gote", Color.WHITE);
         currentPlayer = sente;
         gameOver = false;
-        board.setupInitialPosition();
-        repetitions.record(board, sente, gote, Color.BLACK);
+        session = new ShogiSession(board,sente,gote,null);
     }
 
     public void start() {
@@ -71,12 +70,8 @@ public class ShogiGame {
                     String pieceCode = parts[0].replace("*", "");
                     Position dropPos = new Position(parts[1]);
 
-                    if (dropPiece(pieceCode, dropPos)) {
-                        if (!board.hasLegalMoves(getOpponent(currentPlayer))) {
-                            System.out.println(currentPlayer.getName() + " wins! Opponent has no legal move.");
-                            gameOver = true;
-                        } else switchPlayer();
-                    }
+                    if (dropPiece(pieceCode, dropPos)) finishTurn();
+
                 } else {
                     // Handle normal move
                     String[] parts = input.split("\\s+");
@@ -88,16 +83,8 @@ public class ShogiGame {
                     Position from = new Position(parts[0]);
                     Position to = new Position(parts[1]);
 
-                    if (makeMove(from, to)) {
-                        // Check for checkmate
-                        if (!board.hasLegalMoves(getOpponent(currentPlayer))) {
-                            displayGameState();
-                            System.out.println(currentPlayer.getName() + " wins! Opponent has no legal move.");
-                            gameOver = true;
-                        } else {
-                            switchPlayer();
-                        }
-                    }
+                    if (makeMove(from,to)) finishTurn();
+
                 }
             } catch (Exception e) {
                 System.out.println("Error: " + e.getMessage());
@@ -118,13 +105,11 @@ public class ShogiGame {
         if (!board.isLegalMove(from,to,currentPlayer.getColor())) return false;
         ShogiPiece piece = board.getPiece(from);
         boolean promote = board.canPromoteMove(from,to) && shouldPromote(piece,from,to);
-        Move move = board.play(currentPlayer,from,to,promote);
-        if (move == null) return false;
-        return true;
+        return session.submit(new ShogiSession.Play(currentPlayer.getColor(),from,to,promote))==ShogiSession.Result.ACCEPTED;
     }
 
     private boolean dropPiece(String pieceCode, Position pos) {
-        return board.drop(currentPlayer,pieceCode,pos) != null;
+        return session.submit(new ShogiSession.Drop(currentPlayer.getColor(),pieceCode,pos))==ShogiSession.Result.ACCEPTED;
     }
 
     private boolean isValidDrop(ShogiPiece piece, Position pos) {
@@ -159,18 +144,11 @@ public class ShogiGame {
         return board.isInCheck(color) && !board.hasLegalMoves(color == Color.BLACK ? sente : gote);
     }
 
-    private void switchPlayer() {
-        currentPlayer = (currentPlayer == sente) ? gote : sente;
-        RepetitionTracker.Outcome repetition = repetitions.record(board, sente, gote, currentPlayer.getColor());
-        if (repetition != RepetitionTracker.Outcome.ONGOING) {
-            gameOver = true;
-            String message = switch (repetition) {
-                case DRAW -> "Draw by fourfold repetition";
-                case BLACK_LOSES -> "Black loses by perpetual check";
-                case WHITE_LOSES -> "White loses by perpetual check";
-                default -> throw new IllegalStateException();
-            };
-            System.out.println(message);
+    private void finishTurn() {
+        currentPlayer = session.nextPlayer()==Color.BLACK ? sente : gote;
+        if (session.isFinished()) {
+            gameOver=true;
+            System.out.println("Game ended: "+session.outcome());
         }
     }
 

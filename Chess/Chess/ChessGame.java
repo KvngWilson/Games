@@ -12,6 +12,7 @@ import Chess.pieces.Rook;
 
 public class ChessGame {
     private Board board;
+    private ChessSession session;
     private Scanner scanner;
     private Player whitePlayer;
     private Player blackPlayer;
@@ -56,8 +57,7 @@ public class ChessGame {
         blackPlayer = new Player(Color.BLACK);
         currentPlayer = whitePlayer;
         gameOver = false;
-        moveHistory = new MoveHistory();
-        drawChecker = new DrawChecker(moveHistory);
+
         
         // Initialize new features
         this.enableEngine = false;
@@ -79,7 +79,8 @@ public class ChessGame {
         }
         
         previousBoardFEN = board.getFEN();
-        drawChecker.recordInitialPosition(board.getRepetitionKey());
+        session = new ChessSession(board, gameTimer);
+        moveHistory = session.historyView(); drawChecker = session.drawView();
     }
 
     public void start() {
@@ -97,7 +98,7 @@ public class ChessGame {
         }
 
         if (timedGame && gameTimer != null) {
-            gameTimer.start(Color.WHITE);
+            session.startClock();
         }
 
         while (!gameOver) {
@@ -209,24 +210,13 @@ public class ChessGame {
 
                 if (makeMove(from, to)) {
 
-                    Color opponent = (currentPlayer.getColor() == Color.WHITE) ? Color.BLACK : Color.WHITE;
-
-                    // Mate has priority over automatic draw conditions.
-                    if (isCheckmate(opponent)) {
+                    if (session.isFinished()) {
                         board.printBoard();
-                        System.out.println("Checkmate! " + currentPlayer.getColor() + " wins!");
-                        gameOver = true;
-                    } else if (isStalemate(opponent) || drawChecker.isFivefoldRepetition() || drawChecker.isSeventyFiveMoveRuleDraw()) {
-                        board.printBoard();
-                        System.out.println("Automatic draw.");
-                        gameOver = true;
-                    } else {
-                        switchPlayer();
-                        // Start timer for next player
-                        if (gameTimer != null) {
-                            gameTimer.start(currentPlayer.getColor());
-                        }
+                        System.out.println("Game ended: "+session.outcome());
+                        gameOver=true;
                     }
+                    currentPlayer = session.nextPlayer()==Color.WHITE ? whitePlayer : blackPlayer;
+
                 }
             } catch (Exception e) {
                 System.out.println("Invalid move: " + e.getMessage());
@@ -249,34 +239,17 @@ public class ChessGame {
             return false;
         }
 
-        // Capture opponent's piece if present
-        Piece capturedPiece = board.getCapturedPiece(from, to);
-
-        if (!board.isLegalMove(from, to)) return false;
-        Board.Promotion promotion = piece instanceof Pawn pawn && pawn.shouldPromote(to) ? (enginePromotion != null ? enginePromotion : choosePromotion()) : Board.Promotion.QUEEN;
-        if (gameTimer != null && !gameTimer.completeMove(currentPlayer.getColor())) {
-            timeout();
-            return false;
-        }
-        if (board.movePiece(from, to, promotion)) {
-            // Create move record
-            Move move = new Move(from, to, piece, capturedPiece);
-            moveHistory.addMove(move);
-            
-            
-            // Update draw checker with new position
-            String currentBoardFEN = board.getFEN();
-            drawChecker.updateAfterMove(move, board.getRepetitionKey());
-            previousBoardFEN = currentBoardFEN;
-            
-            return true;
-        }
-
-        return false;
+        if (!board.isLegalMove(from,to)) return false;
+        Board.Promotion promotion = piece instanceof Pawn pawn && pawn.shouldPromote(to)
+            ? (enginePromotion != null ? enginePromotion : choosePromotion()) : Board.Promotion.QUEEN;
+        var result=session.submit(new ChessSession.Action(currentPlayer.getColor(),from,to,promotion));
+        if (result==ChessSession.Result.EXPIRED) timeout();
+        return result==ChessSession.Result.ACCEPTED;
     }
 
     private void timeout() {
         gameOver = true;
+        session.finish(currentPlayer.getColor()==Color.WHITE?Color.BLACK:Color.WHITE, common.SessionOutcome.Reason.TIMEOUT);
         if (gameTimer != null) gameTimer.pause();
         System.out.println(currentPlayer.getColor() + " ran out of time! " +
             (currentPlayer.getColor() == Color.WHITE ? Color.BLACK : Color.WHITE) + " wins!");

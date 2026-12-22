@@ -15,7 +15,7 @@ public class ShogiGUI extends JFrame {
     private Player gote;
     private Player currentPlayer;
     private boolean gameOver;
-    private final RepetitionTracker repetitions = new RepetitionTracker();
+    private final ShogiSession session;
 
     private BoardPanel boardPanel;
     private Position selected;
@@ -64,15 +64,14 @@ public class ShogiGUI extends JFrame {
         this.selected = null;
         
         // Initialize v2.0 features
-        moveHistory = new MoveHistory();
         gameTimer = new GameTimer(10 * 60 * 1000, 10 * 60 * 1000, 30 * 1000); // 10 min + 30s byoyomi
         ratingSystem = new RatingSystem();
         
         senteProfile = new PlayerProfile(sente.getName());
         goteProfile = new PlayerProfile(gote.getName());
 
-        board.setupInitialPosition();
-        repetitions.record(board, sente, gote, Color.BLACK);
+        session = new ShogiSession(board,sente,gote,gameTimer);
+        moveHistory=session.historyView();
 
         setTitle("Shogi v2.0");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -234,7 +233,7 @@ public class ShogiGUI extends JFrame {
     
     private void startTimerThread() {
         // Start timer for sente (black) player
-        gameTimer.start(Color.BLACK);
+        session.startClock();
         
         // Create timer update thread
         timerUpdateThread = new Timer(100, e -> {
@@ -456,7 +455,7 @@ public class ShogiGUI extends JFrame {
     }
 
     private String buildCurrentSfen() {
-        return SfenCodec.encode(board,sente,gote,currentPlayer.getColor(),moveHistory.getTotalMoves()+1);
+        return session.sfen();
     }
 
     private String formatEval(int cp) {
@@ -616,15 +615,10 @@ public class ShogiGUI extends JFrame {
         if (selectedDrop != null) {
             String code = selectedDrop;
             selectedDrop = null;
-            if (!board.isLegalDrop(currentPlayer.getFromHand(code), pos, currentPlayer.getColor())) {
-                setStatus("Invalid drop."); return;
-            }
-            if (!completeTimedMove()) return;
-            Move drop = board.drop(currentPlayer,code,pos);
-            if (drop != null) {
-                moveHistory.addMove(drop);
-                finishTurn();
-            } else setStatus("Invalid drop.");
+            var result=session.submit(new ShogiSession.Drop(currentPlayer.getColor(),code,pos));
+            if (result==ShogiSession.Result.ACCEPTED) finishTurn();
+            else if (result==ShogiSession.Result.EXPIRED) finishTurn();
+            else setStatus("Invalid drop.");
             boardPanel.repaint();
             return;
         }
@@ -673,18 +667,10 @@ public class ShogiGUI extends JFrame {
     }
 
     private void finishTurn() {
-        Color opponent = currentPlayer.getColor() == Color.BLACK ? Color.WHITE : Color.BLACK;
-        if (!board.hasLegalMoves(opponent == Color.BLACK ? sente : gote)) {
-            setStatus(currentPlayer.getColor() + " wins! Opponent has no legal move.");
-            gameOver = true;
-            currentPlayer = opponent == Color.BLACK ? sente : gote;
-            timerUpdateThread.stop();
-        } else {
-            switchPlayer();
-            if (gameOver) { refreshDisplay(); return; }
-            gameTimer.start(currentPlayer.getColor());
-            setStatus(currentPlayer.getColor() + "'s turn");
-        }
+        currentPlayer = session.nextPlayer()==Color.BLACK ? sente : gote;
+        if (session.isFinished()) {
+            gameOver=true; timerUpdateThread.stop(); setStatus("Game ended: "+session.outcome());
+        } else setStatus(currentPlayer.getColor()+"'s turn");
         refreshDisplay();
     }
 
@@ -692,20 +678,10 @@ public class ShogiGUI extends JFrame {
         if (!board.isLegalMove(from,to,currentPlayer.getColor())) return false;
         ShogiPiece piece = board.getPiece(from);
         boolean promote = board.canPromoteMove(from,to) && shouldPromote(piece,from,to);
-        if (!completeTimedMove()) return false;
-        Move move = board.play(currentPlayer,from,to,promote);
-        if (move == null) return false;
-        moveHistory.addMove(move);
-        return true;
-    }
-
-    private boolean completeTimedMove() {
         if (gameOver) return false;
-        if (gameTimer.completeMove(currentPlayer.getColor())) return true;
-        gameOver = true;
-        timerUpdateThread.stop();
-        setStatus(currentPlayer.getColor() + " ran out of time!");
-        return false;
+        var result=session.submit(new ShogiSession.Play(currentPlayer.getColor(),from,to,promote));
+        if (result==ShogiSession.Result.EXPIRED) finishTurn();
+        return result==ShogiSession.Result.ACCEPTED;
     }
 
     private boolean shouldPromote(ShogiPiece piece, Position from, Position to) {
@@ -732,22 +708,6 @@ public class ShogiGUI extends JFrame {
                 JOptionPane.YES_NO_OPTION
         );
         return choice == JOptionPane.YES_OPTION;
-    }
-
-    private void switchPlayer() {
-        currentPlayer = (currentPlayer == sente) ? gote : sente;
-        RepetitionTracker.Outcome repetition = repetitions.record(board, sente, gote, currentPlayer.getColor());
-        if (repetition != RepetitionTracker.Outcome.ONGOING) {
-            gameOver = true;
-            String message = switch (repetition) {
-                case DRAW -> "Draw by fourfold repetition";
-                case BLACK_LOSES -> "Black loses by perpetual check";
-                case WHITE_LOSES -> "White loses by perpetual check";
-                default -> throw new IllegalStateException();
-            };
-            setStatus(message);
-            timerUpdateThread.stop();
-        }
     }
 
     private boolean isCheckmate(Color color) {

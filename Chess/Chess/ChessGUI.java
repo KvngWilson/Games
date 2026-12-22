@@ -30,6 +30,7 @@ import java.io.File;
 
 public class ChessGUI extends JFrame {
     private final Board board;
+    private final ChessSession session;
     private final Player whitePlayer;
     private final Player blackPlayer;
     private Player currentPlayer;
@@ -97,10 +98,9 @@ public class ChessGUI extends JFrame {
         setLayout(new BorderLayout(10, 10));
 
         // Initialize game features
-        moveHistory = new MoveHistory();
-        gameTimer = new GameTimer(5 * 60 * 1000, 0); // 5 minutes per player
-        drawChecker = new DrawChecker(moveHistory);
-        drawChecker.recordInitialPosition(board.getRepetitionKey());
+        gameTimer = new GameTimer(5 * 60 * 1000, 0);
+        session = new ChessSession(board, gameTimer);
+        moveHistory = session.historyView(); drawChecker = session.drawView();
         ratingSystem = new RatingSystem();
         
         // Set up player names and profiles
@@ -304,28 +304,13 @@ public class ChessGUI extends JFrame {
         Position from = selected;
         clearSelection();
 
-        Piece movedPiece = board.getPiece(from);
-        Piece capturedPiece = board.getCapturedPiece(from, pos);
-        if (makeMove(from, pos)) {
-            
-            // Record move in history
-            Move move = new Move(from, pos, movedPiece, capturedPiece);
-            moveHistory.addMove(move);
-            drawChecker.updateAfterMove(move, board.getRepetitionKey());
-            
-            Color opponent = (currentPlayer.getColor() == Color.WHITE) ? Color.BLACK : Color.WHITE;
-            if (isCheckmate(opponent)) {
-                setStatus("Checkmate! " + currentPlayer.getColor() + " wins!");
-                gameOver = true;
-            } else if (isStalemate(opponent) || drawChecker.isFivefoldRepetition() || drawChecker.isSeventyFiveMoveRuleDraw()) {
-                setStatus("Automatic draw.");
-                gameOver = true;
-            } else {
-                switchPlayer();
-                setStatus(currentPlayer.getColor() + "'s turn");
-                // Start next player's timer
-                gameTimer.start(currentPlayer.getColor());
-            }
+        if (makeMove(from,pos)) {
+            currentPlayer = session.nextPlayer()==Color.WHITE ? whitePlayer : blackPlayer;
+            if (session.isFinished()) {
+                gameOver=true;
+                timerUpdateThread.stop();
+                setStatus("Game ended: "+session.outcome());
+            } else setStatus(currentPlayer.getColor()+"'s turn");
         } else if (!gameOver) {
             setStatus("Invalid move.");
         }
@@ -555,17 +540,11 @@ public class ChessGUI extends JFrame {
         if (!board.isLegalMove(from, to)) return false;
         Board.Promotion promotion = piece instanceof Pawn pawn && pawn.shouldPromote(to) ? choosePromotion() : Board.Promotion.QUEEN;
         if (gameOver) return false; // modal promotion dialog can dispatch timer events
-        if (!gameTimer.completeMove(currentPlayer.getColor())) {
-            gameOver = true;
-            timerUpdateThread.stop();
-            setStatus(currentPlayer.getColor() + " ran out of time!");
-            return false;
+        var result=session.submit(new ChessSession.Action(currentPlayer.getColor(),from,to,promotion));
+        if (result==ChessSession.Result.EXPIRED) {
+            gameOver=true; timerUpdateThread.stop(); setStatus("Game ended: "+session.outcome());
         }
-        if (board.movePiece(from, to, promotion)) {
-            return true;
-        }
-
-        return false;
+        return result==ChessSession.Result.ACCEPTED;
     }
 
     private Board.Promotion choosePromotion() {
@@ -594,7 +573,7 @@ public class ChessGUI extends JFrame {
 
     private void startTimerThread() {
         // Start timer for white player
-        gameTimer.start(Color.WHITE);
+        session.startClock();
         
         // Create timer update thread (updates display every 100ms)
         timerUpdateThread = new Timer(100, e -> {

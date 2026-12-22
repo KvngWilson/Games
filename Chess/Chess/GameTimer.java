@@ -53,8 +53,8 @@ public class GameTimer {
         stop(true);
     }
 
-    private void stop(boolean completedMove) {
-        if (!isRunning) return;
+    private boolean stop(boolean completedMove) {
+        if (!isRunning) return false;
 
         long currentTime = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
         if (currentPlayer == Color.WHITE) {
@@ -72,6 +72,12 @@ public class GameTimer {
         if (blackTimeMs < 0) blackTimeMs = 0;
 
         isRunning = false;
+        return getRemainingTime(currentPlayer) > 0;
+    }
+
+    /** Complete a legal move using one clock sample; no increment on expiry. */
+    public boolean completeMove(Color player) {
+        return isRunning && currentPlayer == player && stop(true);
     }
 
     /**

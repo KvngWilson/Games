@@ -153,6 +153,10 @@ public class ChessGame {
                 input = scanner.nextLine().trim().toLowerCase(java.util.Locale.ROOT);
             }
 
+            if (gameTimer != null && gameTimer.isTimeExpired(currentPlayer.getColor())) {
+                timeout();
+                break;
+            }
             if (input.equalsIgnoreCase("quit")) {
                 System.out.println("Game ended by player.");
                 break;
@@ -160,7 +164,7 @@ public class ChessGame {
 
             if (input.equalsIgnoreCase("resign")) {
                 if (gameTimer != null) {
-                    gameTimer.stop();
+                    gameTimer.pause();
                 }
                 System.out.println(currentPlayer.getColor() + " resigns! " + 
                                  (currentPlayer.getColor() == Color.WHITE ? Color.BLACK : Color.WHITE) + " wins!");
@@ -196,10 +200,6 @@ public class ChessGame {
                 Position to = new Position(parts[1]);
 
                 if (makeMove(from, to)) {
-                    // Stop the timer for the current player and add increment
-                    if (gameTimer != null) {
-                        gameTimer.stop();
-                    }
 
                     Color opponent = (currentPlayer.getColor() == Color.WHITE) ? Color.BLACK : Color.WHITE;
 
@@ -254,6 +254,10 @@ public class ChessGame {
 
         if (!board.isLegalMove(from, to)) return false;
         Board.Promotion promotion = piece instanceof Pawn pawn && pawn.shouldPromote(to) ? (enginePromotion != null ? enginePromotion : choosePromotion()) : Board.Promotion.QUEEN;
+        if (gameTimer != null && !gameTimer.completeMove(currentPlayer.getColor())) {
+            timeout();
+            return false;
+        }
         if (board.movePiece(from, to, promotion)) {
             // Create move record
             Move move = new Move(from, to, piece, capturedPiece);
@@ -269,6 +273,13 @@ public class ChessGame {
         }
 
         return false;
+    }
+
+    private void timeout() {
+        gameOver = true;
+        if (gameTimer != null) gameTimer.pause();
+        System.out.println(currentPlayer.getColor() + " ran out of time! " +
+            (currentPlayer.getColor() == Color.WHITE ? Color.BLACK : Color.WHITE) + " wins!");
     }
 
     private Board.Promotion choosePromotion() {

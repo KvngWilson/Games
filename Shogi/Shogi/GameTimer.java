@@ -60,10 +60,14 @@ public class GameTimer implements Serializable {
     /**
      * Stop the current timer
      */
-    public void stop() {
-        if (!isRunning || activePlayer == null) {
-            return;
-        }
+    public void stop() { finish(); }
+
+    public boolean completeMove(Color player) {
+        return isRunning && activePlayer == player && finish();
+    }
+
+    private boolean finish() {
+        if (!isRunning || activePlayer == null) return false;
         
         long elapsed = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()) - startTime;
         
@@ -75,6 +79,7 @@ public class GameTimer implements Serializable {
 
         isRunning = false;
         activePlayer = null;
+        return !expired;
     }
     
     /**

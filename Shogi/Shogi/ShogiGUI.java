@@ -603,6 +603,10 @@ public class ShogiGUI extends JFrame {
         if (selectedDrop != null) {
             String code = selectedDrop;
             selectedDrop = null;
+            if (!board.isLegalDrop(currentPlayer.getFromHand(code), pos, currentPlayer.getColor())) {
+                setStatus("Invalid drop."); return;
+            }
+            if (!completeTimedMove()) return;
             Move drop = board.drop(currentPlayer,code,pos);
             if (drop != null) {
                 moveHistory.addMove(drop);
@@ -639,7 +643,7 @@ public class ShogiGUI extends JFrame {
         selected = null;
 
         if (makeMove(from, pos)) finishTurn();
-        else setStatus("Invalid move.");
+        else if (!gameOver) setStatus("Invalid move.");
 
         boardPanel.repaint();
     }
@@ -657,7 +661,6 @@ public class ShogiGUI extends JFrame {
 
     private void finishTurn() {
         Color opponent = currentPlayer.getColor() == Color.BLACK ? Color.WHITE : Color.BLACK;
-        gameTimer.stop();
         if (!board.hasLegalMoves(opponent == Color.BLACK ? sente : gote)) {
             setStatus(currentPlayer.getColor() + " wins! Opponent has no legal move.");
             gameOver = true;
@@ -675,10 +678,20 @@ public class ShogiGUI extends JFrame {
         if (!board.isLegalMove(from,to,currentPlayer.getColor())) return false;
         ShogiPiece piece = board.getPiece(from);
         boolean promote = board.canPromoteMove(from,to) && shouldPromote(piece,from,to);
+        if (!completeTimedMove()) return false;
         Move move = board.play(currentPlayer,from,to,promote);
         if (move == null) return false;
         moveHistory.addMove(move);
         return true;
+    }
+
+    private boolean completeTimedMove() {
+        if (gameOver) return false;
+        if (gameTimer.completeMove(currentPlayer.getColor())) return true;
+        gameOver = true;
+        timerUpdateThread.stop();
+        setStatus(currentPlayer.getColor() + " ran out of time!");
+        return false;
     }
 
     private boolean shouldPromote(ShogiPiece piece, Position from, Position to) {

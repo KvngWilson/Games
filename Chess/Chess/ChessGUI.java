@@ -94,7 +94,7 @@ public class ChessGUI extends JFrame {
 
         // Initialize game features
         moveHistory = new MoveHistory();
-        gameTimer = new GameTimer(5 * 60 * 1000, 5 * 60 * 1000); // 5 minutes per player
+        gameTimer = new GameTimer(5 * 60 * 1000, 0); // 5 minutes per player
         drawChecker = new DrawChecker(moveHistory);
         drawChecker.recordInitialPosition(board.getRepetitionKey());
         ratingSystem = new RatingSystem();
@@ -290,8 +290,6 @@ public class ChessGUI extends JFrame {
         Piece movedPiece = board.getPiece(from);
         Piece capturedPiece = board.getCapturedPiece(from, pos);
         if (makeMove(from, pos)) {
-            // Stop current player's timer
-            gameTimer.stop();
             
             // Record move in history
             Move move = new Move(from, pos, movedPiece, capturedPiece);
@@ -325,7 +323,7 @@ public class ChessGUI extends JFrame {
                 // Start next player's timer
                 gameTimer.start(currentPlayer.getColor());
             }
-        } else {
+        } else if (!gameOver) {
             setStatus("Invalid move.");
         }
 
@@ -574,6 +572,13 @@ public class ChessGUI extends JFrame {
 
         if (!board.isLegalMove(from, to)) return false;
         Board.Promotion promotion = piece instanceof Pawn pawn && pawn.shouldPromote(to) ? choosePromotion() : Board.Promotion.QUEEN;
+        if (gameOver) return false; // modal promotion dialog can dispatch timer events
+        if (!gameTimer.completeMove(currentPlayer.getColor())) {
+            gameOver = true;
+            timerUpdateThread.stop();
+            setStatus(currentPlayer.getColor() + " ran out of time!");
+            return false;
+        }
         if (board.movePiece(from, to, promotion)) {
             return true;
         }
@@ -620,12 +625,12 @@ public class ChessGUI extends JFrame {
                 
                 if (whiteTime <= 0) {
                     gameOver = true;
-                    gameTimer.stop();
+                    gameTimer.pause();
                     setStatus("White ran out of time! Black wins!");
                     timerUpdateThread.stop();
                 } else if (blackTime <= 0) {
                     gameOver = true;
-                    gameTimer.stop();
+                    gameTimer.pause();
                     setStatus("Black ran out of time! White wins!");
                     timerUpdateThread.stop();
                 }

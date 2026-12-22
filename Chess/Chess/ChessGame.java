@@ -227,6 +227,10 @@ public class ChessGame {
 
         if (gameTimer != null) gameTimer.pause();
         if (!computerOpponent) resultRecorder.record(session.outcome(),Color.WHITE,ratingSystem,whiteProfile,blackProfile);
+        String recordPath=System.getProperty("games.record.path");
+        if(recordPath!=null) try { ChessRecord.save(java.nio.file.Path.of(recordPath),session); }
+        catch(java.io.IOException ex) { System.err.println("Cannot save game: "+ex.getMessage()); }
+
     }
 
     private boolean makeMove(Position from, Position to) {

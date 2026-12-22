@@ -42,7 +42,7 @@ public class GameAnalysis {
             
             // Get best move according to engine
             String bestMove = engine.getBestMove(fenBefore);
-            boolean isBestMove = bestMove != null && bestMove.equals(move.getFrom() + "" + move.getTo());
+            boolean isBestMove = bestMove != null && bestMove.equals(move.uci());
             
             // Get full analysis
             ChessEngine.AnalysisResult analysis = engine.analyzePosition(fenBefore, 20);
@@ -89,7 +89,7 @@ public class GameAnalysis {
             if (Thread.currentThread().isInterrupted()) break;
             Move move = moves.get(i);
             Board next = cachedBoard.clone();
-            if (!next.movePiece(move.getFrom(), move.getTo())) break;
+            if (!next.movePiece(move.getFrom(), move.getTo(),move.getPromotion()==null?Board.Promotion.QUEEN:move.getPromotion())) break;
             MoveAnalysis analysis = analyzeMove(move, cachedBoard, next);
             if (analysis == null) break;
             cachedMoves.add(move);

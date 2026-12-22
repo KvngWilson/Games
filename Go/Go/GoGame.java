@@ -130,6 +130,10 @@ public class GoGame {
         }
         
         scanner.close();
+        String recordPath=System.getProperty("games.record.path");
+        if(recordPath!=null) try { GoRecord.save(java.nio.file.Path.of(recordPath),session); }
+        catch(java.io.IOException ex) { System.err.println("Cannot save game: "+ex.getMessage()); }
+
     }
     
     private void displayGameState() {

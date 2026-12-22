@@ -156,24 +156,14 @@ public class MoveHistory implements Serializable {
     }
     
     private String moveToCSA(Move move) {
-        // CSA format: +7776FU (from77 to76 piece)
-        // or: +00P*55 (drop)
-        
-        if (move.isDrop()) {
-            return String.format("+00%s*%s", 
-                getPieceCSA(move.getMovedPiece()),
-                positionToCSA(move.getTo()));
-        }
-        
-        return String.format("+%s%s%s",
-            positionToCSA(move.getFrom()),
-            positionToCSA(move.getTo()),
-            getPieceCSA(move.getMovedPiece()));
+        String sign=move.getMovedPiece().getColor()==Color.BLACK?"+":"-";
+        return sign+(move.isDrop()?"00":positionToCSA(move.getFrom()))+
+            positionToCSA(move.getTo())+getPieceCSA(move.getMovedPiece());
     }
-    
+
     private String positionToCSA(Position pos) {
         // CSA uses 1-9 for columns (left to right) and 1-9 for rows (top to bottom)
-        int col = pos.getCol() + 1;
+        int col = 9 - pos.getCol();
         int row = pos.getRow() + 1;
         return String.format("%d%d", col, row);
     }

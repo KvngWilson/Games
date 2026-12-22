@@ -9,11 +9,13 @@ public final class SgfCodec {
     public record Record(GoSession session,double komi) {}
     public static String encode(GoSession session,double komi) {
         if(!Double.isFinite(komi)) throw new IllegalArgumentException("Invalid komi");
+        if(session.history().stream().anyMatch(t -> t.action() instanceof GoSession.Resume || t.action() instanceof GoSession.MarkDead))
+            throw new IllegalArgumentException("Scoring edits/resumed games require the native record format");
         StringBuilder out=new StringBuilder("(;FF[4]GM[1]SZ[").append(session.snapshot().getSize()).append("]KM[")
             .append(java.math.BigDecimal.valueOf(komi).toPlainString()).append("]RU[").append(session.koRule()).append(']');
         if(session.resignedPlayer()!=null) out.append("RE[").append(session.resignedPlayer()==Stone.BLACK?"W+R":"B+R").append(']');
         for(GoSession.Turn turn:session.history()) {
-            if(turn.action() instanceof GoSession.Resign) continue;
+            if(!(turn.action() instanceof GoSession.Place) && !(turn.action() instanceof GoSession.Pass)) continue;
             out.append(';').append(turn.color()==Stone.BLACK?'B':'W').append('[');
             if(turn.action() instanceof GoSession.Place place) out.append((char)('a'+place.position().getCol())).append((char)('a'+place.position().getRow()));
             out.append(']');
@@ -23,8 +25,8 @@ public final class SgfCodec {
     public static Record decode(String sgf) {
         if(sgf==null||sgf.length()>1_000_000) throw new IllegalArgumentException("SGF too large or missing");
         Matcher m=RECORD.matcher(sgf.trim()); if(!m.matches()) throw new IllegalArgumentException("Unsupported SGF: expected canonical single mainline");
-        GoSession session=new GoSession(Integer.parseInt(m.group(1)),Board.KoRule.valueOf(m.group(3)));
         double komi=Double.parseDouble(m.group(2)); if(!Double.isFinite(komi))throw new IllegalArgumentException("Invalid komi");
+        GoSession session=new GoSession(Integer.parseInt(m.group(1)),Board.KoRule.valueOf(m.group(3)),Board.ScoringRule.TERRITORY,komi);
         Matcher turn=TURN.matcher(m.group(5));
         int offset=0;
         while(turn.find()) {

@@ -42,6 +42,8 @@ public class DrawChecker {
     /**
      * Check if 50-move rule is satisfied (draw)
      */
+    void setInitialHalfmoves(int count) { halfmovesSinceCaptureOrPawn=count; }
+
     public boolean isFiftyMoveRuleDraw() {
         // 50-move rule = 100 halfmoves
         return halfmovesSinceCaptureOrPawn >= 100;

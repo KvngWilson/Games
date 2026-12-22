@@ -67,6 +67,19 @@ public class GoGUI extends JFrame {
         controlPanel.add(resignButton);
         controlPanel.add(newGameButton);
         
+        javax.swing.JButton saveRecord=new javax.swing.JButton("Save record");
+        saveRecord.addActionListener(e -> {
+            javax.swing.JFileChooser chooser=new javax.swing.JFileChooser();
+            if(chooser.showSaveDialog(this)!=javax.swing.JFileChooser.APPROVE_OPTION)return;
+            var path=chooser.getSelectedFile().toPath();
+            if(java.nio.file.Files.exists(path) && javax.swing.JOptionPane.showConfirmDialog(this,"Replace existing file?","Save",javax.swing.JOptionPane.YES_NO_OPTION)!=javax.swing.JOptionPane.YES_OPTION)return;
+            String record=GoRecord.encode(session);
+            new javax.swing.SwingWorker<Void,Void>() {
+                @Override protected Void doInBackground() throws Exception { common.GameFiles.write(path,record); return null; }
+                @Override protected void done() { try { get(); } catch(Exception ex) { javax.swing.JOptionPane.showMessageDialog(GoGUI.this,"Save failed: "+ex.getMessage()); } }
+            }.execute();
+        });
+        controlPanel.add(saveRecord);
         add(controlPanel, BorderLayout.SOUTH);
         
         // Create status panel

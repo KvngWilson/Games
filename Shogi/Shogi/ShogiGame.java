@@ -55,6 +55,7 @@ public class ShogiGame {
             if (input.equalsIgnoreCase("resign")) {
                 System.out.println(currentPlayer.getName() + " resigns!");
                 System.out.println(getOpponent(currentPlayer).getName() + " wins!");
+                session.finish(getOpponent(currentPlayer).getColor(),common.SessionOutcome.Reason.RESIGNATION);
                 break;
             }
 
@@ -92,6 +93,10 @@ public class ShogiGame {
         }
 
         scanner.close();
+        String recordPath=System.getProperty("games.record.path");
+        if(recordPath!=null) try { ShogiRecord.save(java.nio.file.Path.of(recordPath),session); }
+        catch(java.io.IOException ex) { System.err.println("Cannot save game: "+ex.getMessage()); }
+
     }
 
     private void displayGameState() {

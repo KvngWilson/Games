@@ -48,6 +48,7 @@ public final class GoSession implements GameSession<Board, GoSession.Action, Boa
         if (action instanceof Resign) { resigned=next; phase=Phase.FINISHED; }
         else if (phase==Phase.SCORING) {
             if (action instanceof MarkDead mark) {
+                if (mark.position()==null) return Board.MoveResult.INVALID;
                 var group=board.findGroup(mark.position());
                 if (group.isEmpty()) return Board.MoveResult.INVALID;
                 if (dead.containsAll(group)) dead.removeAll(group); else dead.addAll(group);
@@ -57,8 +58,8 @@ public final class GoSession implements GameSession<Board, GoSession.Action, Boa
                 approvals.add(next);
                 if (approvals.size()==2) phase=Phase.FINISHED;
             } else if (action instanceof Resume) {
-                dead.clear(); approvals.clear(); passes=0; phase=Phase.PLAY; next=resumePlayer;
-                history.add(new Turn(next,action)); return Board.MoveResult.OK;
+                history.add(new Turn(next,action));
+                dead.clear(); approvals.clear(); passes=0; phase=Phase.PLAY; next=resumePlayer; return Board.MoveResult.OK;
             } else return Board.MoveResult.INVALID;
         } else if (action instanceof Place place) {
             Board.MoveResult result=board.play(place.position(),next);

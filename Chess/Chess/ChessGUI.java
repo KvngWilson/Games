@@ -180,6 +180,19 @@ public class ChessGUI extends JFrame {
         drawButton.addActionListener(e -> handleOfferDraw());
         controlPanel.add(drawButton);
         
+        javax.swing.JButton saveRecord=new javax.swing.JButton("Save record");
+        saveRecord.addActionListener(e -> {
+            javax.swing.JFileChooser chooser=new javax.swing.JFileChooser();
+            if(chooser.showSaveDialog(this)!=javax.swing.JFileChooser.APPROVE_OPTION)return;
+            var path=chooser.getSelectedFile().toPath();
+            if(java.nio.file.Files.exists(path) && javax.swing.JOptionPane.showConfirmDialog(this,"Replace existing file?","Save",javax.swing.JOptionPane.YES_NO_OPTION)!=javax.swing.JOptionPane.YES_OPTION)return;
+            String record=ChessRecord.encode(session);
+            new javax.swing.SwingWorker<Void,Void>() {
+                @Override protected Void doInBackground() throws Exception { common.GameFiles.write(path,record); return null; }
+                @Override protected void done() { try { get(); } catch(Exception ex) { javax.swing.JOptionPane.showMessageDialog(ChessGUI.this,"Save failed: "+ex.getMessage()); } }
+            }.execute();
+        });
+        controlPanel.add(saveRecord);
         add(controlPanel, BorderLayout.SOUTH);
 
         setSize(1200, 750);

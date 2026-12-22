@@ -21,8 +21,8 @@ public class Move implements Serializable {
     public Move(Position from, Position to, ShogiPiece movedPiece, ShogiPiece capturedPiece) {
         this.from = from;
         this.to = to;
-        this.movedPiece = movedPiece;
-        this.capturedPiece = capturedPiece;
+        this.movedPiece = movedPiece.copy();
+        this.capturedPiece = capturedPiece==null?null:capturedPiece.copy();
         this.wasPromoted = false;
         this.isDrop = false;
     }
@@ -31,8 +31,8 @@ public class Move implements Serializable {
     public Move(Position from, Position to, ShogiPiece movedPiece, ShogiPiece capturedPiece, boolean wasPromoted) {
         this.from = from;
         this.to = to;
-        this.movedPiece = movedPiece;
-        this.capturedPiece = capturedPiece;
+        this.movedPiece = movedPiece.copy();
+        this.capturedPiece = capturedPiece==null?null:capturedPiece.copy();
         this.wasPromoted = wasPromoted;
         this.isDrop = false;
     }
@@ -41,7 +41,7 @@ public class Move implements Serializable {
     public Move(Position to, ShogiPiece droppedPiece) {
         this.from = null;
         this.to = to;
-        this.movedPiece = droppedPiece;
+        this.movedPiece = droppedPiece.copy();
         this.capturedPiece = null;
         this.wasPromoted = false;
         this.isDrop = true;
@@ -56,11 +56,11 @@ public class Move implements Serializable {
     }
     
     public ShogiPiece getMovedPiece() {
-        return movedPiece;
+        return movedPiece.copy();
     }
     
     public ShogiPiece getCapturedPiece() {
-        return capturedPiece;
+        return capturedPiece==null?null:capturedPiece.copy();
     }
     
     public boolean wasPromoted() {
@@ -94,9 +94,7 @@ public class Move implements Serializable {
         notation.append(to.toAlgebraic());
         
         // Add promotion marker if promoted
-        if (wasPromoted) {
-            notation.append("+");
-        }
+        // The promoted piece character already includes the promotion marker.
         
         // Add capture marker if piece was captured
         if (isCapture()) {

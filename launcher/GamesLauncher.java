@@ -9,7 +9,18 @@ public final class GamesLauncher {
     public static void main(String[] args) {
         String game=args.length==0?"":args[0];
         if(game.equals("--version")) { System.out.println("Games 0.3.0"); return; }
-        if(game.equals("--help")) { System.out.println("Games [chess|shogi|go] [--cli] [game arguments] | --version | --help"); return; }
+        if(game.equals("--help")) { System.out.println("Games [chess|shogi|go] [--cli] [game arguments] | --replay FILE | --version | --help"); return; }
+        if (game.equals("--replay")) {
+            if(args.length!=2)throw new IllegalArgumentException("Usage: --replay FILE");
+            try {
+                String record=common.GameFiles.read(java.nio.file.Path.of(args[1]));
+                if(record.startsWith("GAMES/1 CHESS\n")) System.out.println(Chess.ChessRecord.decode(record).snapshot().getFEN());
+                else if(record.startsWith("GAMES/1 SHOGI\n")) System.out.println(Shogi.ShogiRecord.decode(record).sfen());
+                else if(record.startsWith("GAMES/1 GO\n")) System.out.println(Go.GoRecord.decode(record).snapshot().display());
+                else throw new IllegalArgumentException("Unknown record format");
+            } catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
+            return;
+        }
         if(game.isEmpty()) {
             SwingUtilities.invokeLater(() -> {
                 String choice=(String)JOptionPane.showInputDialog(null,"Choose a game","Games",JOptionPane.QUESTION_MESSAGE,null,new String[]{"Chess","Shogi","Go"},"Chess");

@@ -10,6 +10,7 @@ public final class ChessSession implements GameSession<Board, ChessSession.Actio
     public record Action(Color actor, Position from, Position to, Board.Promotion promotion) {}
     public enum Result { ACCEPTED, INVALID, EXPIRED, FINISHED }
     private final Board board;
+    private final String initialFen;
     private final MoveHistory history = new MoveHistory();
     private final DrawChecker draws = new DrawChecker(history);
     private final common.MoveClock<Color> clock;
@@ -17,9 +18,12 @@ public final class ChessSession implements GameSession<Board, ChessSession.Actio
     public ChessSession() { this(new Board(), null); }
     public ChessSession(common.MoveClock<Color> clock) { this(new Board(),clock); }
     ChessSession(Board board, common.MoveClock<Color> clock) {
-        this.board=board; this.clock=clock;
+        this.board=board; this.clock=clock; initialFen=board.getFEN();
         draws.recordInitialPosition(board.getRepetitionKey());
+        draws.setInitialHalfmoves(Integer.parseInt(initialFen.split(" ")[4]));
     }
+    public static ChessSession fromFen(String fen) { return new ChessSession(Board.fromFEN(fen),null); }
+    public String initialFen() { return initialFen; }
     @Override public synchronized Board snapshot() { return board.clone(); }
     public synchronized Color nextPlayer() { return board.getSideToMove(); }
     public synchronized List<Move> history() { return List.copyOf(history.getAllMoves()); }
@@ -44,12 +48,12 @@ public final class ChessSession implements GameSession<Board, ChessSession.Actio
         if (action==null || action.actor()!=nextPlayer() || action.promotion()==null ||
             !board.isLegalMove(action.from(),action.to()) ||
             board.getPiece(action.from()).getColor()!=action.actor()) return Result.INVALID;
-        var moving=board.getPiece(action.from()); var captured=board.getCapturedPiece(action.from(),action.to());
+        Board before=board.clone();
         if (clock!=null && !clock.completeMove(action.actor())) {
             finish(other(action.actor()),Reason.TIMEOUT); return Result.EXPIRED;
         }
         if (!board.movePiece(action.from(),action.to(),action.promotion())) throw new IllegalStateException("Validated move failed");
-        Move move=new Move(action.from(),action.to(),moving,captured);
+        Move move=Move.describe(before,board,action.from(),action.to(),action.promotion());
         history.addMove(move); draws.updateAfterMove(move,board.getRepetitionKey());
         Color next=nextPlayer();
         if (!board.hasLegalMoves(next)) {

@@ -54,15 +54,15 @@ public final class PhaseOneRegression {
         check(restored.isFinished()&&restored.score().equals(go.score())&&restored.komi()==7.5,"Go record");
         var temp=Files.createTempFile("ratings-test",".v1");
         try{
-            var ratings=new LocalRatingSystem(temp.toString());
-            var white=new LocalPlayerProfile("White Player");var black=new LocalPlayerProfile("Black Player");
+            var ratings=new RatingSystem(temp.toString());
+            String white="White Player", black="Black Player";
             var recorder=new GameResultRecorder();
             check(recorder.record(chess.outcome(),Chess.Color.WHITE,ratings,white,black),"first outcome");
             check(!recorder.record(chess.outcome(),Chess.Color.WHITE,ratings,white,black),"duplicate result");
-            check(white.getEloRating()==ratings.getPlayerRating("White Player"),"no double rating delta");
-            check(ratings.saveRatings(),"save rating");var reload=new LocalRatingSystem(temp.toString());
-            check(reload.loadRatings()&&reload.getPlayerRating("White Player")==white.getEloRating(),"load ratings");
-            Files.writeString(temp,"garbage");check(!reload.loadRatings()&&reload.getPlayerRating("White Player")==white.getEloRating(),"invalid rating file mutates state");
+            check(ratings.getPlayerRating(white)==1584 && ratings.getPlayerRating(black)==1616,"no double rating delta");
+            check(ratings.saveRatings(),"save rating");var reload=new RatingSystem(temp.toString());
+            check(reload.loadRatings()&&reload.getPlayerRating("White Player")==1584,"load ratings");
+            Files.writeString(temp,"garbage");check(!reload.loadRatings()&&reload.getPlayerRating("White Player")==1584,"invalid rating file mutates state");
         }finally{Files.deleteIfExists(temp);}
         check(Chess.GameAnalysis.scoreForWhite(-100,"8/8/8/8/8/8/8/8 b - - 0 1")==100,"score normalization");
         // Slow input and startup scanner regression (no process/GUI dependency).

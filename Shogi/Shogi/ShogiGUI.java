@@ -1,5 +1,7 @@
 package Shogi;
 
+import common.RatingSystem;
+
 import Shogi.pieces.*;
 import javax.swing.*;
 import javax.swing.border.LineBorder;
@@ -39,8 +41,6 @@ public class ShogiGUI extends JFrame {
     private GameTimer gameTimer;
     private RatingSystem ratingSystem;
     private final common.GameResultRecorder resultRecorder=new common.GameResultRecorder();
-    private PlayerProfile senteProfile;
-    private PlayerProfile goteProfile;
     private Timer timerUpdateThread;
     private ShogiEngine engine;
     private ShogiAnalysis analysis;
@@ -66,13 +66,8 @@ public class ShogiGUI extends JFrame {
         
         // Initialize v2.0 features
         gameTimer = new GameTimer(10 * 60 * 1000, 10 * 60 * 1000, 30 * 1000); // 10 min + 30s byoyomi
-        ratingSystem = new RatingSystem();
+        ratingSystem = RatingSystem.forGame("shogi");
         
-        senteProfile = new PlayerProfile(sente.getName());
-        goteProfile = new PlayerProfile(gote.getName());
-        senteProfile.setEloRating(ratingSystem.getPlayerRating(sente.getName()));
-        goteProfile.setEloRating(ratingSystem.getPlayerRating(gote.getName()));
-
         session = new ShogiSession(board,sente,gote,gameTimer);
         moveHistory=session.historyView();
 
@@ -297,7 +292,7 @@ public class ShogiGUI extends JFrame {
         gameOver=true;
         if (timerUpdateThread!=null) timerUpdateThread.stop();
         setStatus("Game ended: "+session.outcome());
-        resultRecorder.record(session.outcome(),Color.WHITE,ratingSystem,goteProfile,senteProfile);
+        resultRecorder.record(session.outcome(),Color.WHITE,ratingSystem,gote.getName(),sente.getName());
         refreshDisplay();
     }
 
@@ -329,8 +324,8 @@ public class ShogiGUI extends JFrame {
 
     private void refreshDisplay() {
         // Update ratings
-        senteRatingLabel.setText(senteProfile.getPlayerName() + ": " + senteProfile.getEloRating());
-        goteRatingLabel.setText(goteProfile.getPlayerName() + ": " + goteProfile.getEloRating());
+        senteRatingLabel.setText(sente.getName() + ": " + ratingSystem.getPlayerRating(sente.getName()));
+        goteRatingLabel.setText(gote.getName() + ": " + ratingSystem.getPlayerRating(gote.getName()));
         
         // Update move history
         String kifu = moveHistory.getKIFUNotation();

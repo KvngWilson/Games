@@ -2,6 +2,7 @@
 package Chess;
 
 import java.util.Scanner;
+import common.RatingSystem;
 import java.io.IOException;
 import Chess.pieces.Bishop;
 import Chess.pieces.Knight;
@@ -30,8 +31,8 @@ public class ChessGame {
     private OpeningBook openingBook;
     private RatingSystem ratingSystem;
     private final common.GameResultRecorder resultRecorder=new common.GameResultRecorder();
-    private PlayerProfile whiteProfile;
-    private PlayerProfile blackProfile;
+    private String whiteName = "White";
+    private String blackName = "Black";
     private boolean enableEngine;
     private boolean enableAnalysis;
     private boolean useOpeningBook;
@@ -67,9 +68,7 @@ public class ChessGame {
         this.engine = null;
         this.gameAnalysis = null;
         this.openingBook = null;
-        this.ratingSystem = new RatingSystem();
-        this.whiteProfile = new PlayerProfile("White");
-        this.blackProfile = new PlayerProfile("Black");
+        this.ratingSystem = RatingSystem.forGame("chess");
         
         if (timedGame) {
             // 3 minutes + 2 second increment
@@ -118,7 +117,7 @@ public class ChessGame {
                                  " | Black: " + gameTimer.getFormattedRemainingTime(Color.BLACK));
                 
                 // Check for timeout
-                if (gameTimer.isTimeExpired(currentPlayer.getColor())) {
+                if (gameTimer.expired(currentPlayer.getColor())) {
                     board.printBoard();
                     Color winner = currentPlayer.getColor() == Color.WHITE ? Color.BLACK : Color.WHITE;
                     System.out.println(currentPlayer.getColor() + " ran out of time! " + winner + " wins!");
@@ -155,7 +154,7 @@ public class ChessGame {
                 input = scanner.nextLine().trim().toLowerCase(java.util.Locale.ROOT);
             }
 
-            if (gameTimer != null && gameTimer.isTimeExpired(currentPlayer.getColor())) {
+            if (gameTimer != null && gameTimer.expired(currentPlayer.getColor())) {
                 timeout();
                 break;
             }
@@ -166,7 +165,7 @@ public class ChessGame {
 
             if (input.equalsIgnoreCase("resign")) {
                 if (gameTimer != null) {
-                    gameTimer.pause();
+                    gameTimer.endClock();
                 }
                 System.out.println(currentPlayer.getColor() + " resigns! " + 
                                  (currentPlayer.getColor() == Color.WHITE ? Color.BLACK : Color.WHITE) + " wins!");
@@ -182,7 +181,7 @@ public class ChessGame {
                 if (computerOpponent) { System.out.println("Computer draw agreement unavailable."); continue; }
                 System.out.print("Opponent accepts draw? (y/n): ");
                 if (scanner.hasNextLine() && scanner.nextLine().trim().equalsIgnoreCase("y")) {
-                    if (gameTimer != null && gameTimer.isTimeExpired(currentPlayer.getColor())) timeout();
+                    if (gameTimer != null && gameTimer.expired(currentPlayer.getColor())) timeout();
                     else { System.out.println("Draw agreed."); session.finish(null,common.SessionOutcome.Reason.AGREEMENT); gameOver = true; }
                     break;
                 }
@@ -225,8 +224,8 @@ public class ChessGame {
             }
         }
 
-        if (gameTimer != null) gameTimer.pause();
-        if (!computerOpponent) resultRecorder.record(session.outcome(),Color.WHITE,ratingSystem,whiteProfile,blackProfile);
+        if (gameTimer != null) gameTimer.endClock();
+        if (!computerOpponent) resultRecorder.record(session.outcome(),Color.WHITE,ratingSystem,whiteName,blackName);
         String recordPath=System.getProperty("games.record.path");
         if(recordPath!=null) try { ChessRecord.save(java.nio.file.Path.of(recordPath),session); }
         catch(java.io.IOException ex) { System.err.println("Cannot save game: "+ex.getMessage()); }
@@ -257,7 +256,7 @@ public class ChessGame {
     private void timeout() {
         gameOver = true;
         session.finish(currentPlayer.getColor()==Color.WHITE?Color.BLACK:Color.WHITE, common.SessionOutcome.Reason.TIMEOUT);
-        if (gameTimer != null) gameTimer.pause();
+        if (gameTimer != null) gameTimer.endClock();
         System.out.println(currentPlayer.getColor() + " ran out of time! " +
             (currentPlayer.getColor() == Color.WHITE ? Color.BLACK : Color.WHITE) + " wins!");
     }
@@ -421,26 +420,11 @@ public class ChessGame {
         return ratingSystem.getPlayerRating(playerName);
     }
 
-    /**
-     * Record game result for rating
-     */
-    public void recordGameResult(RatingSystem.GameResult result) {
-        ratingSystem.recordGameResult(
-            whiteProfile.getPlayerName(),
-            blackProfile.getPlayerName(),
-            result);
-    }
-
-    /**
-     * Set player profiles
-     */
-    public void setPlayerNames(String whiteName, String blackName) {
-        whiteProfile = new PlayerProfile(whiteName);
-        blackProfile = new PlayerProfile(blackName);
-        ratingSystem.registerPlayer(whiteName, whiteProfile.getEloRating());
-        ratingSystem.registerPlayer(blackName, blackProfile.getEloRating());
-        whiteProfile.setEloRating(ratingSystem.getPlayerRating(whiteName));
-        blackProfile.setEloRating(ratingSystem.getPlayerRating(blackName));
+    private void setPlayerNames(String whiteName, String blackName) {
+        this.whiteName = whiteName;
+        this.blackName = blackName;
+        ratingSystem.registerPlayer(whiteName);
+        ratingSystem.registerPlayer(blackName);
     }
 
     /**

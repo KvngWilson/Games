@@ -16,7 +16,7 @@ if [[ ! -s "$jar" ]]; then
 fi
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-javac --release 21 -encoding UTF-8 -d "$work" common/*.java common/{chess,shogi,go}/*.java
+javac --release 21 -encoding UTF-8 -d "$work" common/*.java
 status=0
 for game in Chess Shogi Go; do
     echo "=== $game tests ==="

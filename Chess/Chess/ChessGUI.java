@@ -1,5 +1,7 @@
 package Chess;
 
+import common.RatingSystem;
+
 import Chess.pieces.Bishop;
 import Chess.pieces.Knight;
 import Chess.pieces.Pawn;
@@ -64,8 +66,8 @@ public class ChessGUI extends JFrame {
     private RatingSystem ratingSystem;
     private final common.GameResultRecorder resultRecorder=new common.GameResultRecorder();
     
-    private PlayerProfile whiteProfile;
-    private PlayerProfile blackProfile;
+    private final String whiteName;
+    private final String blackName;
     
     // Timer update thread
     private Timer timerUpdateThread;
@@ -102,16 +104,11 @@ public class ChessGUI extends JFrame {
         gameTimer = new GameTimer(5 * 60 * 1000, 0);
         session = new ChessSession(board, gameTimer);
         moveHistory = session.historyView(); drawChecker = session.drawView();
-        ratingSystem = new RatingSystem();
+        ratingSystem = RatingSystem.forGame("chess");
         
-        // Set up player names and profiles
-        String wName = (whiteName != null) ? whiteName : "White";
-        String bName = (blackName != null) ? blackName : "Black";
-        whiteProfile = new PlayerProfile(wName);
-        blackProfile = new PlayerProfile(bName);
-        whiteProfile.setEloRating(ratingSystem.getPlayerRating(wName));
-        blackProfile.setEloRating(ratingSystem.getPlayerRating(bName));
-        
+        this.whiteName = whiteName != null ? whiteName : "White";
+        this.blackName = blackName != null ? blackName : "Black";
+
         // Load piece images
         loadPieceImages();
         
@@ -384,7 +381,7 @@ public class ChessGUI extends JFrame {
         gameOver=true;
         if (timerUpdateThread!=null) timerUpdateThread.stop();
         setStatus("Game ended: "+session.outcome());
-        resultRecorder.record(session.outcome(),Color.WHITE,ratingSystem,whiteProfile,blackProfile);
+        resultRecorder.record(session.outcome(),Color.WHITE,ratingSystem,whiteName,blackName);
         refreshDisplay();
     }
 
@@ -448,8 +445,8 @@ public class ChessGUI extends JFrame {
 
     private void refreshDisplay() {
         // Update ratings
-        whiteRatingLabel.setText(whiteProfile.getPlayerName() + ": " + whiteProfile.getEloRating());
-        blackRatingLabel.setText(blackProfile.getPlayerName() + ": " + blackProfile.getEloRating());
+        whiteRatingLabel.setText(whiteName + ": " + ratingSystem.getPlayerRating(whiteName));
+        blackRatingLabel.setText(blackName + ": " + ratingSystem.getPlayerRating(blackName));
         
         // Update move history
         String pgn = moveHistory.getPGNNotation();

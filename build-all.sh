@@ -4,7 +4,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 # Compile in isolation so stale classes cannot hide missing sources or failed compilation.
 work=$(mktemp -d "$PWD/.build-XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
-javac --release 21 -encoding UTF-8 -d "$work" common/*.java common/{chess,shogi,go}/*.java
+javac --release 21 -encoding UTF-8 -d "$work" common/*.java
 for game in Chess Shogi Go; do
     sources=("$game/$game/"*.java)
     if [[ -d "$game/$game/pieces" ]]; then sources+=("$game/$game/pieces/"*.java); fi

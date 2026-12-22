@@ -22,7 +22,7 @@ public class ShogiEngine {
      * Create engine with default path (looks for "shogi-engine" in PATH)
      */
     public ShogiEngine() throws IOException {
-        this(detectEnginePath());
+        this(System.getProperty("games.shogi.engine.path",detectEnginePath()));
     }
     
     /**

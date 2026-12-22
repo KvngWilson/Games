@@ -20,4 +20,11 @@ grep -q 'Final score' "$work/go"
 printf '' | "${launch[@]}" chess --cli > "$work/eof"
 printf '' | "${launch[@]}" shogi --cli > "$work/eof"
 printf '' | "${launch[@]}" go --cli > "$work/eof"
+# ProcessBuilder can directly launch these executable fixtures on Unix.
+case "$(uname -s)" in
+    Linux|Darwin)
+        printf '2\nn\nn\nWhite\nComputer\ne2 e4\nquit\n' | java "-Dgames.stockfish.path=$PWD/tests/regression/fake-opponent.sh" "${launch[@]:1}" chess --cli > "$work/computer"
+        grep -q 'Move history: 1. e4 e5' "$work/computer"
+        ;;
+esac
 echo 'PASS all three console launch paths, Go scoring and EOF'

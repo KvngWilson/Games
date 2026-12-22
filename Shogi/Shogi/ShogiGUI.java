@@ -70,6 +70,8 @@ public class ShogiGUI extends JFrame {
         
         senteProfile = new PlayerProfile(sente.getName());
         goteProfile = new PlayerProfile(gote.getName());
+        senteProfile.setEloRating(ratingSystem.getPlayerRating(sente.getName()));
+        goteProfile.setEloRating(ratingSystem.getPlayerRating(gote.getName()));
 
         session = new ShogiSession(board,sente,gote,gameTimer);
         moveHistory=session.historyView();

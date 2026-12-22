@@ -10,11 +10,12 @@ public class LocalRatingSystem {
     private static final double K_FACTOR = 32.0; // Standard K-factor
     private static final double K_FACTOR_EXPERT = 16.0; // Lower K-factor for 2400+ rated
     private static final double K_FACTOR_BEGINNER = 48.0; // Higher K-factor for < 1600 rated
-    
+
     private Map<String, PlayerRating> playerRatings;
     private List<RatingChange> ratingHistory;
     private String dataFile;
-    
+    private boolean persistOnResult;
+
     /**
      * Create rating system
      */
@@ -23,7 +24,7 @@ public class LocalRatingSystem {
         this.ratingHistory = new ArrayList<>();
         this.dataFile = "ratings.dat";
     }
-    
+
     /**
      * Create rating system with custom data file
      */
@@ -32,14 +33,14 @@ public class LocalRatingSystem {
         this.ratingHistory = new ArrayList<>();
         this.dataFile = dataFile;
     }
-    
+
     /**
      * Register a new player
      */
     public void registerPlayer(String playerName) {
         registerPlayer(playerName, 1600); // Starting rating
     }
-    
+
     /**
      * Register a new player with initial rating
      */
@@ -49,7 +50,7 @@ public class LocalRatingSystem {
             playerRatings.put(playerName, rating);
         }
     }
-    
+
     /**
      * Get player rating
      */
@@ -57,7 +58,7 @@ public class LocalRatingSystem {
         PlayerRating rating = playerRatings.get(playerName);
         return rating != null ? rating.currentRating : 1600; // Default if not found
     }
-    
+
     /**
      * Record a game result and update ratings
      */
@@ -65,14 +66,14 @@ public class LocalRatingSystem {
         if (Objects.equals(whitePlayer,blackPlayer)) return;
         registerPlayer(whitePlayer);
         registerPlayer(blackPlayer);
-        
+
         PlayerRating white = playerRatings.get(whitePlayer);
         PlayerRating black = playerRatings.get(blackPlayer);
-        
+
         // Calculate expected scores
         double expectedWhite = getExpectedScore(white.currentRating, black.currentRating);
         double expectedBlack = 1.0 - expectedWhite;
-        
+
         // Determine actual scores
         double actualWhite, actualBlack;
         switch (result) {
@@ -91,31 +92,31 @@ public class LocalRatingSystem {
             default:
                 return;
         }
-        
+
         // Calculate K-factor for each player
         double whiteK = getKFactor(white.currentRating);
         double blackK = getKFactor(black.currentRating);
-        
+
         // Calculate rating changes
         int whiteRatingChange = (int) Math.round(whiteK * (actualWhite - expectedWhite));
         int blackRatingChange = (int) Math.round(blackK * (actualBlack - expectedBlack));
-        
+
         // Update ratings
         int oldWhiteRating = white.currentRating;
         int oldBlackRating = black.currentRating;
-        
+
         white.currentRating += whiteRatingChange;
         white.totalGames++;
         if (result == GameResult.WHITE_WIN) white.wins++;
         else if (result == GameResult.DRAW) white.draws++;
         else white.losses++;
-        
+
         black.currentRating += blackRatingChange;
         black.totalGames++;
         if (result == GameResult.BLACK_WIN) black.wins++;
         else if (result == GameResult.DRAW) black.draws++;
         else black.losses++;
-        
+
         // Record in history
         RatingChange change = new RatingChange();
         change.date = new Date();
@@ -128,10 +129,11 @@ public class LocalRatingSystem {
         change.blackOldRating = oldBlackRating;
         change.blackNewRating = black.currentRating;
         change.blackChange = blackRatingChange;
-        
+
         ratingHistory.add(change);
+        if (persistOnResult) saveRatings();
     }
-    
+
     /**
      * Calculate expected score based on rating difference
      */
@@ -139,7 +141,7 @@ public class LocalRatingSystem {
         double ratingDiff = opponentRating - playerRating;
         return 1.0 / (1.0 + Math.pow(10.0, ratingDiff / 400.0));
     }
-    
+
     /**
      * Get K-factor based on player rating
      */
@@ -152,7 +154,7 @@ public class LocalRatingSystem {
             return K_FACTOR;
         }
     }
-    
+
     /**
      * Get player statistics
      */
@@ -161,7 +163,7 @@ public class LocalRatingSystem {
         if (rating == null) {
             return null;
         }
-        
+
         PlayerStatistics stats = new PlayerStatistics();
         stats.playerName = playerName;
         stats.currentRating = rating.currentRating;
@@ -172,58 +174,58 @@ public class LocalRatingSystem {
         stats.winPercentage = rating.totalGames > 0 ? (100.0 * rating.wins / rating.totalGames) : 0;
         stats.drawPercentage = rating.totalGames > 0 ? (100.0 * rating.draws / rating.totalGames) : 0;
         stats.lossPercentage = rating.totalGames > 0 ? (100.0 * rating.losses / rating.totalGames) : 0;
-        
+
         // Calculate rating performance from last 10 games
         stats.performanceRating = calculatePerformanceRating(playerName, 10);
-        
+
         return stats;
     }
-    
+
     /**
      * Calculate performance rating based on recent games
      */
     private int calculatePerformanceRating(String playerName, int gameCount) {
         List<Integer> recentOpponentRatings = new ArrayList<>();
         List<Double> recentScores = new ArrayList<>();
-        
+
         int count = 0;
         for (int i = ratingHistory.size() - 1; i >= 0 && count < gameCount; i--) {
             RatingChange change = ratingHistory.get(i);
             if (change.whitePlayer.equals(playerName)) {
                 recentOpponentRatings.add(change.blackOldRating);
-                recentScores.add(change.result == GameResult.WHITE_WIN ? 1.0 : 
+                recentScores.add(change.result == GameResult.WHITE_WIN ? 1.0 :
                                 change.result == GameResult.DRAW ? 0.5 : 0.0);
                 count++;
             } else if (change.blackPlayer.equals(playerName)) {
                 recentOpponentRatings.add(change.whiteOldRating);
-                recentScores.add(change.result == GameResult.BLACK_WIN ? 1.0 : 
+                recentScores.add(change.result == GameResult.BLACK_WIN ? 1.0 :
                                 change.result == GameResult.DRAW ? 0.5 : 0.0);
                 count++;
             }
         }
-        
+
         if (recentOpponentRatings.isEmpty()) {
             return getPlayerRating(playerName);
         }
-        
+
         // Average opponent rating
         double avgOpponentRating = recentOpponentRatings.stream()
             .mapToInt(Integer::intValue)
             .average()
             .orElse(1600);
-        
+
         // Average score
         double avgScore = recentScores.stream()
             .mapToDouble(Double::doubleValue)
             .average()
             .orElse(0.5);
-        
+
         // Calculate performance rating
         // PR = OR + 400 * (SC - 0.5)
         // Where OR is average opponent rating, SC is average score
         return (int) Math.round(avgOpponentRating + 400 * (avgScore - 0.5));
     }
-    
+
     /**
      * Get all player ratings
      */
@@ -232,17 +234,17 @@ public class LocalRatingSystem {
         ratings.sort((a, b) -> b.currentRating - a.currentRating); // Sort descending
         return ratings;
     }
-    
+
     /**
      * Get leaderboard
      */
     public String getLeaderboard() {
         StringBuilder sb = new StringBuilder();
         sb.append("=== Elo Rating Leaderboard ===\n");
-        sb.append(String.format("%-30s %6s %6s %4s %4s %4s %5s\n", 
+        sb.append(String.format("%-30s %6s %6s %4s %4s %4s %5s\n",
             "Player", "Rating", "Games", "W", "D", "L", "Win%"));
         sb.append("─".repeat(70)).append("\n");
-        
+
         int rank = 1;
         for (PlayerRating rating : getAllRatings()) {
             double winPercent = rating.totalGames > 0 ? (100.0 * rating.wins / rating.totalGames) : 0;
@@ -256,10 +258,10 @@ public class LocalRatingSystem {
                 rating.losses,
                 winPercent));
         }
-        
+
         return sb.toString();
     }
-    
+
     /**
      * Get rating history for a player
      */
@@ -272,10 +274,15 @@ public class LocalRatingSystem {
         }
         return history;
     }
-    
+
     /**
      * Save ratings to file
      */
+    /** Enable opt-in file persistence. Invalid existing files are left untouched. */
+    protected final void enablePersistence() {
+        var path=java.nio.file.Path.of(dataFile);
+        persistOnResult=!java.nio.file.Files.exists(path)||loadRatings();
+    }
     private static String nameEncode(String value) {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
@@ -330,7 +337,7 @@ public class LocalRatingSystem {
         BLACK_WIN,
         DRAW
     }
-    
+
     /**
      * Player rating information
      */
@@ -341,7 +348,7 @@ public class LocalRatingSystem {
         public int wins;
         public int draws;
         public int losses;
-        
+
         public PlayerRating(String playerName, int currentRating) {
             this.playerName = playerName;
             this.currentRating = currentRating;
@@ -351,7 +358,7 @@ public class LocalRatingSystem {
             this.losses = 0;
         }
     }
-    
+
     /**
      * Player statistics
      */
@@ -366,7 +373,7 @@ public class LocalRatingSystem {
         public double lossPercentage;
         public double drawPercentage;
         public int performanceRating;
-        
+
         @Override
         public String toString() {
             return String.format(
@@ -374,7 +381,7 @@ public class LocalRatingSystem {
                 playerName, currentRating, totalGames, wins, draws, losses, winPercentage);
         }
     }
-    
+
     /**
      * Record of a rating change from a game
      */
@@ -389,7 +396,7 @@ public class LocalRatingSystem {
         public int blackOldRating;
         public int blackNewRating;
         public int blackChange;
-        
+
         @Override
         public String toString() {
             return String.format("%s vs %s: %s (W: %d → %d, B: %d → %d)",

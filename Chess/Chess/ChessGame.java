@@ -439,6 +439,8 @@ public class ChessGame {
         blackProfile = new PlayerProfile(blackName);
         ratingSystem.registerPlayer(whiteName, whiteProfile.getEloRating());
         ratingSystem.registerPlayer(blackName, blackProfile.getEloRating());
+        whiteProfile.setEloRating(ratingSystem.getPlayerRating(whiteName));
+        blackProfile.setEloRating(ratingSystem.getPlayerRating(blackName));
     }
 
     /**

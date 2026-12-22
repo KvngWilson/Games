@@ -19,7 +19,7 @@ public class LocalPlayerProfile implements Serializable {
     private Date createdDate;
     private Date lastActiveDate;
     private Map<String, Object> preferences;
-    
+
     /**
      * Create new player profile
      */
@@ -37,21 +37,21 @@ public class LocalPlayerProfile implements Serializable {
         this.lastActiveDate = new Date();
         this.preferences = new HashMap<>();
     }
-    
+
     /**
      * Get player name
      */
     public String getPlayerName() {
         return playerName;
     }
-    
+
     /**
      * Get current Elo rating
      */
     public int getEloRating() {
         return eloRating;
     }
-    
+
     /**
      * Update Elo rating
      */
@@ -59,7 +59,7 @@ public class LocalPlayerProfile implements Serializable {
         this.eloRating = rating;
         this.lastActiveDate = new Date();
     }
-    
+
     /**
      * Record a game result
      */
@@ -78,56 +78,56 @@ public class LocalPlayerProfile implements Serializable {
         }
         this.lastActiveDate = new Date();
     }
-    
+
     /**
      * Get win percentage
      */
     public double getWinPercentage() {
         return totalGamesPlayed > 0 ? (100.0 * wins / totalGamesPlayed) : 0;
     }
-    
+
     /**
      * Get loss percentage
      */
     public double getLossPercentage() {
         return totalGamesPlayed > 0 ? (100.0 * losses / totalGamesPlayed) : 0;
     }
-    
+
     /**
      * Get draw percentage
      */
     public double getDrawPercentage() {
         return totalGamesPlayed > 0 ? (100.0 * draws / totalGamesPlayed) : 0;
     }
-    
+
     /**
      * Get total games played
      */
     public int getTotalGamesPlayed() {
         return totalGamesPlayed;
     }
-    
+
     /**
      * Get wins
      */
     public int getWins() {
         return wins;
     }
-    
+
     /**
      * Get losses
      */
     public int getLosses() {
         return losses;
     }
-    
+
     /**
      * Get draws
      */
     public int getDraws() {
         return draws;
     }
-    
+
     /**
      * Add favorite opening
      */
@@ -136,28 +136,28 @@ public class LocalPlayerProfile implements Serializable {
             favoriteOpenings.add(opening);
         }
     }
-    
+
     /**
      * Get favorite openings
      */
     public List<String> getFavoriteOpenings() {
         return new ArrayList<>(favoriteOpenings);
     }
-    
+
     /**
      * Set preferred time control
      */
     public void setPreferredTimeControl(int milliseconds) {
         this.preferredTimeControl = milliseconds;
     }
-    
+
     /**
      * Get preferred time control
      */
     public int getPreferredTimeControl() {
         return preferredTimeControl;
     }
-    
+
     /**
      * Set computer skill level (0-20)
      */
@@ -167,14 +167,14 @@ public class LocalPlayerProfile implements Serializable {
         }
         this.skillLevel = level;
     }
-    
+
     /**
      * Get computer skill level
      */
     public int getComputerSkillLevel() {
         return skillLevel;
     }
-    
+
     /**
      * Get player rating category
      */
@@ -195,35 +195,35 @@ public class LocalPlayerProfile implements Serializable {
             return "Grand Master";
         }
     }
-    
+
     /**
      * Set preference
      */
     public void setPreference(String key, Object value) {
         preferences.put(key, value);
     }
-    
+
     /**
      * Get preference
      */
     public Object getPreference(String key) {
         return preferences.get(key);
     }
-    
+
     /**
      * Get last active date
      */
     public Date getLastActiveDate() {
         return lastActiveDate;
     }
-    
+
     /**
      * Get created date
      */
     public Date getCreatedDate() {
         return createdDate;
     }
-    
+
     /**
      * Get player summary
      */
@@ -233,7 +233,7 @@ public class LocalPlayerProfile implements Serializable {
             playerName, getRatingCategory(), eloRating, totalGamesPlayed,
             wins, draws, losses, getWinPercentage());
     }
-    
+
     /**
      * Get detailed profile
      */
@@ -249,20 +249,20 @@ public class LocalPlayerProfile implements Serializable {
         sb.append("Win Rate: ").append(String.format("%.1f%%", getWinPercentage())).append("\n");
         sb.append("Draw Rate: ").append(String.format("%.1f%%", getDrawPercentage())).append("\n");
         sb.append("Loss Rate: ").append(String.format("%.1f%%", getLossPercentage())).append("\n");
-        
+
         if (!favoriteOpenings.isEmpty()) {
             sb.append("Favorite Openings: ").append(String.join(", ", favoriteOpenings)).append("\n");
         }
-        
+
         sb.append("Preferred Time Control: ")
             .append(preferredTimeControl / 60000).append(" min\n");
         sb.append("Computer Skill Level: ").append(skillLevel).append("/20\n");
         sb.append("Member Since: ").append(createdDate).append("\n");
         sb.append("Last Active: ").append(lastActiveDate);
-        
+
         return sb.toString();
     }
-    
+
     /**
      * Game outcome enumeration
      */
@@ -271,7 +271,7 @@ public class LocalPlayerProfile implements Serializable {
         LOSS,
         DRAW
     }
-    
+
     @Override
     public String toString() {
         return getSummary();

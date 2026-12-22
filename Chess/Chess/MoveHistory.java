@@ -76,9 +76,7 @@ public class MoveHistory {
                 pgn.append((i / 2) + 1).append(". ");
             }
             pgn.append(moves.get(i).generateNotation()).append(" ");
-            if (i % 2 == 1) {
-                pgn.append(" ");
-            }
+
         }
         return pgn.toString().trim();
     }

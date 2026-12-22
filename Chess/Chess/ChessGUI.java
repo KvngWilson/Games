@@ -109,6 +109,8 @@ public class ChessGUI extends JFrame {
         String bName = (blackName != null) ? blackName : "Black";
         whiteProfile = new PlayerProfile(wName);
         blackProfile = new PlayerProfile(bName);
+        whiteProfile.setEloRating(ratingSystem.getPlayerRating(wName));
+        blackProfile.setEloRating(ratingSystem.getPlayerRating(bName));
         
         // Load piece images
         loadPieceImages();

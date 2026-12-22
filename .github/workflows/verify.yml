@@ -15,9 +15,10 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - run: bash build-all.sh
+      - run: bash scripts/smoke-console.sh
       - run: bash run-regression-tests.sh
       - run: mvn -B -ntp clean verify
+      - run: bash scripts/package-release.sh --jar
       - uses: actions/upload-artifact@v4
         if: always()
         with:

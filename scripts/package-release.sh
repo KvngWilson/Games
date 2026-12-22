@@ -5,10 +5,10 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 mode=${1:---jar}
 case "$mode" in --jar|--app-image) ;; *) echo "Usage: $0 [--jar|--app-image]" >&2; exit 2;; esac
 bash build-all.sh
-javac --release 21 -encoding UTF-8 -cp bin -d bin launcher/GamesLauncher.java
 mkdir -p dist
 jar --create --file dist/games.jar --main-class launcher.GamesLauncher -C bin .
 java -jar dist/games.jar --version
+bash scripts/smoke-console.sh --jar
 if [[ "$mode" == --app-image ]]; then
     staging=$(mktemp -d)
     trap 'rm -rf -- "$staging"' EXIT

@@ -16,6 +16,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - run: bash scripts/smoke-console.sh
       - run: bash run-regression-tests.sh
       - run: mvn -B -ntp clean verify
   package:

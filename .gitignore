@@ -58,3 +58,8 @@ dependency-reduced-pom.xml
 
 # Temporary isolated builds
 .build-*/
+
+# Local game data
+*.record
+*-ratings.v1
+ratings.dat

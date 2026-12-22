@@ -18,3 +18,5 @@ java -cp "$classes" RulesRegression
 java -cp "$classes" SessionRegression
 
 java -cp "$classes" FormatRegression
+
+java -cp "$classes" PhaseOneRegression

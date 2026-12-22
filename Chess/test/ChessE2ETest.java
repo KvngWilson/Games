@@ -32,19 +32,19 @@ public class ChessE2ETest {
     @DisplayName("Scholar's Mate - Full game scenario")
     public void testScholarsMate() {
         // Move 1: e4
-        board.movePiece(new Position(6, 4), new Position(4, 4));
+        assertTrue(board.movePiece(new Position(6, 4), new Position(4, 4)));
         // Move 1: e5
-        board.movePiece(new Position(1, 4), new Position(3, 4));
+        assertTrue(board.movePiece(new Position(1, 4), new Position(3, 4)));
         
         // Move 2: Bc4
-        board.movePiece(new Position(7, 5), new Position(4, 2));
+        assertTrue(board.movePiece(new Position(7, 5), new Position(4, 2)));
         // Move 2: Nc6
-        board.movePiece(new Position(0, 1), new Position(2, 2));
+        assertTrue(board.movePiece(new Position(0, 1), new Position(2, 2)));
         
         // Move 3: Qh5
-        board.movePiece(new Position(7, 3), new Position(3, 7));
+        assertTrue(board.movePiece(new Position(7, 3), new Position(3, 7)));
         // Move 3: Nf6
-        board.movePiece(new Position(0, 6), new Position(2, 5));
+        assertTrue(board.movePiece(new Position(0, 6), new Position(2, 5)));
         
         // Move 4: Qxf7# (Scholar's mate)
         Position queenPos = new Position(3, 7);
@@ -54,8 +54,10 @@ public class ChessE2ETest {
         assertTrue(queen instanceof Queen, "Should be queen");
         assertTrue(queen.isValidMove(queenPos, matePos, board), "Queen can capture f7");
         
-        board.movePiece(queenPos, matePos);
-        assertNotNull(board.getPiece(matePos), "Queen should be on f7");
+        assertTrue(board.movePiece(queenPos, matePos));
+        assertTrue(board.getPiece(matePos) instanceof Queen);
+        assertTrue(board.isInCheck(Color.BLACK));
+        assertFalse(board.hasLegalMoves(Color.BLACK));
     }
     
     @Test
@@ -136,12 +138,10 @@ public class ChessE2ETest {
         Queen queen = (Queen) board.getPiece(new Position(4, 4));
         
         // Capture pawn
-        board.setPieceAt(new Position(3, 4), null);
-        board.movePiece(new Position(4, 4), new Position(3, 4));
+        assertTrue(board.movePiece(new Position(4, 4), new Position(3, 4)));
         
         // Capture knight
-        board.setPieceAt(new Position(3, 3), null);
-        board.movePiece(new Position(3, 4), new Position(3, 3));
+        assertTrue(board.movePiece(new Position(3, 4), new Position(3, 3)));
         
         assertTrue(board.getPiece(new Position(3, 3)) instanceof Queen);
         assertNull(board.getPiece(new Position(3, 4)));
@@ -162,13 +162,7 @@ public class ChessE2ETest {
         Pawn pawn = (Pawn) testBoard.getPiece(pawnPos);
         assertTrue(pawn.isValidMove(pawnPos, promotionPos, testBoard));
         
-        testBoard.movePiece(pawnPos, promotionPos);
-        
-        // Promote to queen
-        if (pawn.shouldPromote(promotionPos)) {
-            testBoard.setPieceAt(promotionPos, null);
-            testBoard.setPieceAt(promotionPos, new Queen(Color.WHITE));
-        }
+        assertTrue(testBoard.movePiece(pawnPos, promotionPos, Board.Promotion.QUEEN));
         
         assertTrue(testBoard.getPiece(promotionPos) instanceof Queen);
         assertEquals(Color.WHITE, testBoard.getPiece(promotionPos).getColor());

@@ -25,7 +25,7 @@ public final class ChessRecord {
                 if(s.isFinished()) {
                     if(!s.outcome().equals(new SessionOutcome<>(winner,reason)))throw new IllegalArgumentException("Result mismatch");
                 } else {
-                    if(reason==SessionOutcome.Reason.CLAIM && !s.drawView().isDrawByRule())throw new IllegalArgumentException("Invalid draw claim");
+                    if(reason==SessionOutcome.Reason.CLAIM && !s.canClaimDraw())throw new IllegalArgumentException("Invalid draw claim");
                     if(reason==SessionOutcome.Reason.CLAIM||reason==SessionOutcome.Reason.AGREEMENT) {if(winner!=null)throw new IllegalArgumentException("Draw expected");}
                     else if(reason==SessionOutcome.Reason.RESIGNATION||reason==SessionOutcome.Reason.TIMEOUT){if(winner==null||winner==s.nextPlayer())throw new IllegalArgumentException("Invalid winner");}
                     else throw new IllegalArgumentException("Unproved result");

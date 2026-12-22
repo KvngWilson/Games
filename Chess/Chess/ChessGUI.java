@@ -2,12 +2,8 @@ package Chess;
 
 import common.RatingSystem;
 
-import Chess.pieces.Bishop;
-import Chess.pieces.Knight;
 import Chess.pieces.Pawn;
 import Chess.pieces.Piece;
-import Chess.pieces.Queen;
-import Chess.pieces.Rook;
 
 import javax.swing.JButton;
 import javax.swing.JFrame;
@@ -31,12 +27,8 @@ import java.awt.Image;
 import java.io.File;
 
 public class ChessGUI extends JFrame {
-    private final Board board;
+    private Board board; // isolated presentation snapshot
     private final ChessSession session;
-    private final Player whitePlayer;
-    private final Player blackPlayer;
-    private Player currentPlayer;
-    private boolean gameOver;
 
     private final JButton[][] squares;
     private Position selected;
@@ -53,9 +45,7 @@ public class ChessGUI extends JFrame {
     private JTextArea analysisArea;
     
     // Game features
-    private MoveHistory moveHistory;
     private GameTimer gameTimer;
-    private DrawChecker drawChecker;
     private ChessEngine engine;
     private javax.swing.SwingWorker<Evaluation,Void> evaluationWorker;
     private boolean closing;
@@ -75,16 +65,8 @@ public class ChessGUI extends JFrame {
     // Piece images cache
     private java.util.Map<String, ImageIcon> pieceImages;
 
-    public ChessGUI() {
-        this(null, null, false);
-    }
-    
     public ChessGUI(String whiteName, String blackName, boolean useEngine) {
-        this.board = new Board();
-        this.whitePlayer = new Player(Color.WHITE);
-        this.blackPlayer = new Player(Color.BLACK);
-        this.currentPlayer = whitePlayer;
-        this.gameOver = false;
+
         this.squares = new JButton[8][8];
         this.selected = null;
 
@@ -102,8 +84,9 @@ public class ChessGUI extends JFrame {
 
         // Initialize game features
         gameTimer = new GameTimer(5 * 60 * 1000, 0);
-        session = new ChessSession(board, gameTimer);
-        moveHistory = session.historyView(); drawChecker = session.drawView();
+        session = new ChessSession(gameTimer);
+        board = session.snapshot();
+
         ratingSystem = RatingSystem.forGame("chess");
         
         this.whiteName = whiteName != null ? whiteName : "White";
@@ -210,8 +193,7 @@ public class ChessGUI extends JFrame {
                 ChessEngine e = new ChessEngine();
                 try {
                     OpeningBook book = new OpeningBook("./database");
-                    book.loadOpeningBook();
-                    return new Ready(e, book);
+                    return new Ready(e, book.loadOpeningBook() ? book : null);
                 } catch (Exception ex) { e.shutdown(); throw ex; }
             }
             @Override protected void done() {
@@ -219,7 +201,7 @@ public class ChessGUI extends JFrame {
                     Ready ready = get();
                     if (closing) { java.util.concurrent.CompletableFuture.runAsync(ready.engine()::shutdown); return; }
                     engine = ready.engine(); openingBook = ready.book();
-                    gameAnalysis = new GameAnalysis(engine, moveHistory);
+                    gameAnalysis = new GameAnalysis(engine);
                     refreshDisplay();
                 } catch (Exception ex) { engineEvalLabel.setText("Engine unavailable"); }
             }
@@ -287,7 +269,7 @@ public class ChessGUI extends JFrame {
     }
 
     private void handleSquareClick(int row, int col) {
-        if (gameOver) {
+        if (session.isFinished()) {
             return;
         }
 
@@ -299,7 +281,7 @@ public class ChessGUI extends JFrame {
                 setStatus("Select a piece to move.");
                 return;
             }
-            if (piece.getColor() != currentPlayer.getColor()) {
+            if (piece.getColor() != session.nextPlayer()) {
                 setStatus("That's not your piece!");
                 return;
             }
@@ -318,16 +300,18 @@ public class ChessGUI extends JFrame {
         clearSelection();
 
         if (makeMove(from,pos)) {
-            currentPlayer = session.nextPlayer()==Color.WHITE ? whitePlayer : blackPlayer;
+            board = session.snapshot();
             if (session.isFinished()) {
                 publishResult();
-            } else setStatus(currentPlayer.getColor()+"'s turn");
-        } else if (!gameOver) {
+                refreshBoard();
+                return;
+            } else setStatus(session.nextPlayer()+"'s turn");
+        } else if (!session.isFinished()) {
             setStatus("Invalid move.");
         }
 
         refreshBoard();
-        refreshDisplay();
+        if (!session.isFinished()) refreshDisplay();
     }
 
     private void highlightSelection(int row, int col, boolean selected) {
@@ -343,7 +327,7 @@ public class ChessGUI extends JFrame {
         if (selected != null) {
             highlightSelection(selected.getRow(), selected.getCol(), false);
             selected = null;
-            setStatus(currentPlayer.getColor() + "'s turn");
+            setStatus(session.nextPlayer() + "'s turn");
         }
     }
 
@@ -378,7 +362,7 @@ public class ChessGUI extends JFrame {
     
     private void publishResult() {
         if (!session.isFinished()) return;
-        gameOver=true;
+
         if (timerUpdateThread!=null) timerUpdateThread.stop();
         setStatus("Game ended: "+session.outcome());
         resultRecorder.record(session.outcome(),Color.WHITE,ratingSystem,whiteName,blackName);
@@ -386,10 +370,10 @@ public class ChessGUI extends JFrame {
     }
 
     private void handleResign() {
-        if (gameOver) return;
-        Color actor=currentPlayer.getColor();
+        if (session.isFinished()) return;
+        Color actor=session.nextPlayer();
         int confirm=JOptionPane.showConfirmDialog(this, actor+" resigns?", "Resign", JOptionPane.YES_NO_OPTION);
-        if (gameOver || actor!=currentPlayer.getColor()) return;
+        if (session.isFinished() || actor!=session.nextPlayer()) return;
         if (session.expireIfNeeded()) { publishResult(); return; }
         if (confirm==JOptionPane.YES_OPTION) {
             session.finish(actor==Color.WHITE?Color.BLACK:Color.WHITE,common.SessionOutcome.Reason.RESIGNATION);
@@ -398,12 +382,12 @@ public class ChessGUI extends JFrame {
     }
 
     private void handleOfferDraw() {
-        if (gameOver) return;
-        Color actor=currentPlayer.getColor();
-        boolean claim=drawChecker.isDrawByRule();
+        if (session.isFinished()) return;
+        Color actor=session.nextPlayer();
+        boolean claim=session.canClaimDraw();
         int response=claim ? JOptionPane.YES_OPTION : JOptionPane.showConfirmDialog(this,
             actor+" offers a draw. Does the opponent accept?", "Draw", JOptionPane.YES_NO_OPTION);
-        if (gameOver || actor!=currentPlayer.getColor()) return;
+        if (session.isFinished() || actor!=session.nextPlayer()) return;
         if (session.expireIfNeeded()) { publishResult(); return; }
         if (response==JOptionPane.YES_OPTION) {
             session.finish(null,claim?common.SessionOutcome.Reason.CLAIM:common.SessionOutcome.Reason.AGREEMENT);
@@ -416,7 +400,7 @@ public class ChessGUI extends JFrame {
         pendingFen = fen;
         if (evaluationWorker != null) return;
         final String requested = pendingFen;
-        final java.util.List<Move> moves = moveHistory.getAllMoves();
+        final java.util.List<Move> moves = session.history();
         pendingFen = null;
         engineEvalLabel.setText("Engine: analyzing...");
         evaluationWorker = new javax.swing.SwingWorker<>() {
@@ -449,7 +433,7 @@ public class ChessGUI extends JFrame {
         blackRatingLabel.setText(blackName + ": " + ratingSystem.getPlayerRating(blackName));
         
         // Update move history
-        String pgn = moveHistory.getPGNNotation();
+        String pgn = session.pgn();
         moveHistoryArea.setText(pgn.isEmpty() ? "[Game started]" : pgn);
         moveHistoryArea.setCaretPosition(Math.max(0, moveHistoryArea.getText().length() - 1));
         
@@ -458,10 +442,10 @@ public class ChessGUI extends JFrame {
             requestEvaluation(board.getFEN());
 
             // Update opening name if available
-            if (openingBook != null && moveHistory.getTotalMoves() > 0) {
+            if (openingBook != null && !session.history().isEmpty()) {
                 try {
                     OpeningBook.Opening opening = openingBook.findClosestOpening(
-                        moveHistory.getPGNNotation()
+                        session.pgn()
                     );
                     if (opening != null) {
                         openingLabel.setText("Opening: " + opening.name + " (" + opening.ecoCode + ")");
@@ -484,14 +468,14 @@ public class ChessGUI extends JFrame {
             return false;
         }
 
-        if (piece.getColor() != currentPlayer.getColor()) {
+        if (piece.getColor() != session.nextPlayer()) {
             return false;
         }
 
         if (!board.isLegalMove(from, to)) return false;
         Board.Promotion promotion = piece instanceof Pawn pawn && pawn.shouldPromote(to) ? choosePromotion() : Board.Promotion.QUEEN;
-        if (gameOver) return false; // modal promotion dialog can dispatch timer events
-        var result=session.submit(new ChessSession.Action(currentPlayer.getColor(),from,to,promotion));
+        if (session.isFinished()) return false; // modal promotion dialog can dispatch timer events
+        var result=session.submit(new ChessSession.Action(session.nextPlayer(),from,to,promotion));
         if (result==ChessSession.Result.EXPIRED) {
             publishResult();
         }
@@ -506,29 +490,13 @@ public class ChessGUI extends JFrame {
             case 3 -> Board.Promotion.KNIGHT; default -> Board.Promotion.QUEEN; };
     }
 
-    private void switchPlayer() {
-        currentPlayer = (currentPlayer == whitePlayer) ? blackPlayer : whitePlayer;
-    }
-
-    private boolean isCheckmate(Color color) {
-        return board.isInCheck(color) && !hasLegalMoves(color);
-    }
-
-    private boolean isStalemate(Color color) {
-        return !board.isInCheck(color) && !hasLegalMoves(color);
-    }
-
-    private boolean hasLegalMoves(Color color) {
-        return board.hasLegalMoves(color);
-    }
-
     private void startTimerThread() {
         // Start timer for white player
         session.startClock();
         
         // Create timer update thread (updates display every 100ms)
         timerUpdateThread = new Timer(100, e -> {
-            if (!gameOver) {
+            if (!session.isFinished()) {
                 updateTimerDisplay();
                 
                 if (session.expireIfNeeded()) publishResult();
@@ -545,8 +513,8 @@ public class ChessGUI extends JFrame {
         blackTimerLabel.setText(formatTime(blackTime));
         
         // Highlight active player's timer
-        if (!gameOver) {
-            if (currentPlayer.getColor() == Color.WHITE) {
+        if (!session.isFinished()) {
+            if (session.nextPlayer() == Color.WHITE) {
                 whiteTimerLabel.setForeground(java.awt.Color.RED);
                 blackTimerLabel.setForeground(java.awt.Color.BLACK);
             } else {

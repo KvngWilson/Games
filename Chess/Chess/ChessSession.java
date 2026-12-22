@@ -4,6 +4,8 @@ import common.GameSession;
 import common.SessionOutcome;
 import common.SessionOutcome.Reason;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 
 /** Authoritative game transaction; the lower-level Board remains usable for analysis. */
 public final class ChessSession implements GameSession<Board, ChessSession.Action, ChessSession.Result> {
@@ -12,23 +14,28 @@ public final class ChessSession implements GameSession<Board, ChessSession.Actio
     private final Board board;
     private final String initialFen;
     private final MoveHistory history = new MoveHistory();
-    private final DrawChecker draws = new DrawChecker(history);
+    private final Map<String, Integer> repetitions = new HashMap<>();
     private final common.MoveClock<Color> clock;
     private SessionOutcome<Color> outcome;
     public ChessSession() { this(new Board(), null); }
     public ChessSession(common.MoveClock<Color> clock) { this(new Board(),clock); }
-    ChessSession(Board board, common.MoveClock<Color> clock) {
+    private ChessSession(Board board, common.MoveClock<Color> clock) {
         this.board=board; this.clock=clock; initialFen=board.getFEN();
-        draws.recordInitialPosition(board.getRepetitionKey());
-        draws.setInitialHalfmoves(Integer.parseInt(initialFen.split(" ")[4]));
+        repetitions.put(board.getRepetitionKey(), 1);
     }
     public static ChessSession fromFen(String fen) { return new ChessSession(Board.fromFEN(fen),null); }
     public String initialFen() { return initialFen; }
     @Override public synchronized Board snapshot() { return board.clone(); }
     public synchronized Color nextPlayer() { return board.getSideToMove(); }
     public synchronized List<Move> history() { return List.copyOf(history.getAllMoves()); }
-    MoveHistory historyView() { return history; }
-    DrawChecker drawView() { return draws; }
+    public synchronized String pgn() { return history.getPGNNotation(); }
+    public synchronized String drawStatus() {
+        int max = repetitions.values().stream().mapToInt(Integer::intValue).max().orElse(0);
+        return "50-move rule halfmoves: " + board.halfmoveClock() + "/100\nMax position repetition: " + max + "/3";
+    }
+    public synchronized boolean canClaimDraw() {
+        return board.halfmoveClock() >= 100 || repetitions.getOrDefault(board.getRepetitionKey(), 0) >= 3;
+    }
     @Override public synchronized boolean isFinished() { return outcome!=null; }
     public synchronized SessionOutcome<Color> outcome() { return outcome; }
     private static Color other(Color c) { return c==Color.WHITE?Color.BLACK:Color.WHITE; }
@@ -54,13 +61,14 @@ public final class ChessSession implements GameSession<Board, ChessSession.Actio
         }
         if (!board.movePiece(action.from(),action.to(),action.promotion())) throw new IllegalStateException("Validated move failed");
         Move move=Move.describe(before,board,action.from(),action.to(),action.promotion());
-        history.addMove(move); draws.updateAfterMove(move,board.getRepetitionKey());
+        history.addMove(move);
+        int repetitionsOfPosition = repetitions.merge(board.getRepetitionKey(), 1, Integer::sum);
         Color next=nextPlayer();
         if (!board.hasLegalMoves(next)) {
             if (board.isInCheck(next)) finish(action.actor(),Reason.NO_LEGAL_MOVE);
             else finish(null,Reason.STALEMATE);
-        } else if (draws.isFivefoldRepetition()) finish(null,Reason.REPETITION);
-        else if (draws.isSeventyFiveMoveRuleDraw()) finish(null,Reason.MOVE_LIMIT);
+        } else if (repetitionsOfPosition >= 5) finish(null,Reason.REPETITION);
+        else if (board.halfmoveClock() >= 150) finish(null,Reason.MOVE_LIMIT);
         else startClock();
         return Result.ACCEPTED;
     }

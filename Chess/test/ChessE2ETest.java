@@ -10,14 +10,11 @@ import Chess.pieces.*;
 public class ChessE2ETest {
     
     private Board board;
-    private Player whitePlayer;
-    private Player blackPlayer;
     
     @BeforeEach
     public void setUp() {
         board = new Board();
-        whitePlayer = new Player(Color.WHITE);
-        blackPlayer = new Player(Color.BLACK);
+
     }
 
     private void clearBoard(Board b) {

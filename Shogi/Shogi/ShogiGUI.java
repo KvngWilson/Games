@@ -4,26 +4,20 @@ import common.RatingSystem;
 
 import Shogi.pieces.*;
 import javax.swing.*;
-import javax.swing.border.LineBorder;
 import javax.swing.border.TitledBorder;
 import java.awt.*;
 import java.awt.geom.*;
-import java.util.HashMap;
-import java.util.Map;
 
 public class ShogiGUI extends JFrame {
-    private Board board;
-    private Player sente;
-    private Player gote;
-    private Player currentPlayer;
-    private boolean gameOver;
+    private Board board; // isolated presentation snapshot
+    private SfenCodec.State state;
+    private final String senteName, goteName;
     private final ShogiSession session;
 
     private BoardPanel boardPanel;
     private Position selected;
     private String selectedDrop;
     private JLabel statusLabel;
-    private JLabel capturedLabel;
     
     // v2.0 Features
     private JLabel senteRatingLabel;
@@ -37,7 +31,6 @@ public class ShogiGUI extends JFrame {
     private JLabel engineEvalLabel;
     private JLabel engineBestMoveLabel;
     
-    private MoveHistory moveHistory;
     private GameTimer gameTimer;
     private RatingSystem ratingSystem;
     private final common.GameResultRecorder resultRecorder=new common.GameResultRecorder();
@@ -57,19 +50,17 @@ public class ShogiGUI extends JFrame {
     }
     
     public ShogiGUI(String senteName, String goteName) {
-        this.board = new Board();
-        this.sente = new Player(senteName != null ? senteName : "Sente", Color.BLACK);
-        this.gote = new Player(goteName != null ? goteName : "Gote", Color.WHITE);
-        this.currentPlayer = sente;
-        this.gameOver = false;
+        this.senteName = senteName != null ? senteName : "Sente";
+        this.goteName = goteName != null ? goteName : "Gote";
         this.selected = null;
         
         // Initialize v2.0 features
         gameTimer = new GameTimer(10 * 60 * 1000, 10 * 60 * 1000, 30 * 1000); // 10 min + 30s byoyomi
         ratingSystem = RatingSystem.forGame("shogi");
         
-        session = new ShogiSession(board,sente,gote,gameTimer);
-        moveHistory=session.historyView();
+        session = new ShogiSession(gameTimer);
+        state = session.snapshot();
+        board = state.board();
 
         setTitle("Shogi v2.0");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -202,7 +193,7 @@ public class ShogiGUI extends JFrame {
                     if (closing) { java.util.concurrent.CompletableFuture.runAsync(ready::shutdown); return; }
                     engine = ready;
                     engineAvailable = engine.isInitialized();
-                    analysis = new ShogiAnalysis(engine, moveHistory);
+                    analysis = new ShogiAnalysis(engine);
                     refreshDisplay();
                     engineStatusLabel.setText(engineAvailable ? "Engine: Ready" : "Engine: Disabled");
                 } catch (Exception ex) { engineStatusLabel.setText("Engine: Disabled"); }
@@ -248,7 +239,7 @@ public class ShogiGUI extends JFrame {
         
         // Create timer update thread
         timerUpdateThread = new Timer(100, e -> {
-            if (!gameOver) {
+            if (!session.isFinished()) {
                 updateTimerDisplay();
                 
                 if (session.expireIfNeeded()) publishResult();
@@ -265,8 +256,8 @@ public class ShogiGUI extends JFrame {
         goteTimerLabel.setText(formatTime(goteTime));
         
         // Highlight active player's timer
-        if (!gameOver) {
-            if (currentPlayer.getColor() == Color.BLACK) {
+        if (!session.isFinished()) {
+            if (session.nextPlayer() == Color.BLACK) {
                 senteTimerLabel.setForeground(java.awt.Color.RED);
                 goteTimerLabel.setForeground(java.awt.Color.BLACK);
             } else {
@@ -289,18 +280,17 @@ public class ShogiGUI extends JFrame {
     
     private void publishResult() {
         if (!session.isFinished()) return;
-        gameOver=true;
         if (timerUpdateThread!=null) timerUpdateThread.stop();
         setStatus("Game ended: "+session.outcome());
-        resultRecorder.record(session.outcome(),Color.WHITE,ratingSystem,gote.getName(),sente.getName());
+        resultRecorder.record(session.outcome(),Color.WHITE,ratingSystem,goteName,senteName);
         refreshDisplay();
     }
 
     private void handleResign() {
-        if (gameOver) return;
-        Color actor=currentPlayer.getColor();
+        if (session.isFinished()) return;
+        Color actor=session.nextPlayer();
         int confirm=JOptionPane.showConfirmDialog(this, actor+" resigns?", "Resign", JOptionPane.YES_NO_OPTION);
-        if (gameOver || actor!=currentPlayer.getColor()) return;
+        if (session.isFinished() || actor!=session.nextPlayer()) return;
         if (session.expireIfNeeded()) { publishResult(); return; }
         if (confirm==JOptionPane.YES_OPTION) {
             session.finish(actor==Color.WHITE?Color.BLACK:Color.WHITE,common.SessionOutcome.Reason.RESIGNATION);
@@ -309,32 +299,31 @@ public class ShogiGUI extends JFrame {
     }
 
     private void handleOfferDraw() {
-        if (gameOver) return;
-        Color actor=currentPlayer.getColor();
-        boolean claim=false;
-        int response=claim ? JOptionPane.YES_OPTION : JOptionPane.showConfirmDialog(this,
+        if (session.isFinished()) return;
+        Color actor=session.nextPlayer();
+        int response=JOptionPane.showConfirmDialog(this,
             actor+" offers a draw. Does the opponent accept?", "Draw", JOptionPane.YES_NO_OPTION);
-        if (gameOver || actor!=currentPlayer.getColor()) return;
+        if (session.isFinished() || actor!=session.nextPlayer()) return;
         if (session.expireIfNeeded()) { publishResult(); return; }
         if (response==JOptionPane.YES_OPTION) {
-            session.finish(null,claim?common.SessionOutcome.Reason.CLAIM:common.SessionOutcome.Reason.AGREEMENT);
+            session.finish(null,common.SessionOutcome.Reason.AGREEMENT);
             publishResult();
         }
     }
 
     private void refreshDisplay() {
         // Update ratings
-        senteRatingLabel.setText(sente.getName() + ": " + ratingSystem.getPlayerRating(sente.getName()));
-        goteRatingLabel.setText(gote.getName() + ": " + ratingSystem.getPlayerRating(gote.getName()));
+        senteRatingLabel.setText(senteName + ": " + ratingSystem.getPlayerRating(senteName));
+        goteRatingLabel.setText(goteName + ": " + ratingSystem.getPlayerRating(goteName));
         
         // Update move history
-        String kifu = moveHistory.getKIFUNotation();
+        String kifu = session.kifu();
         moveHistoryArea.setText(kifu.isEmpty() ? "[Game started]" : kifu);
         moveHistoryArea.setCaretPosition(Math.max(0, moveHistoryArea.getText().length() - 1));
         
         // Update game statistics
-        String stats = moveHistory.getStatistics();
-        if (gameOver) {
+        String stats = session.statistics();
+        if (session.isFinished()) {
             stats += "\n\n[GAME ENDED]\nFinal Result Recorded";
         }
         statsArea.setText(stats);
@@ -419,7 +408,7 @@ public class ShogiGUI extends JFrame {
             addMouseListener(new java.awt.event.MouseAdapter() {
                 @Override
                 public void mouseClicked(java.awt.event.MouseEvent e) {
-                    if (gameOver) return;
+                    if (session.isFinished()) return;
                     
                     int x = e.getX() - MARGIN;
                     int y = e.getY() - MARGIN;
@@ -550,7 +539,7 @@ public class ShogiGUI extends JFrame {
     }
 
     private void handleSquareClick(int row, int col) {
-        if (gameOver) {
+        if (session.isFinished()) {
             return;
         }
 
@@ -558,9 +547,8 @@ public class ShogiGUI extends JFrame {
         if (selectedDrop != null) {
             String code = selectedDrop;
             selectedDrop = null;
-            var result=session.submit(new ShogiSession.Drop(currentPlayer.getColor(),code,pos));
-            if (result==ShogiSession.Result.ACCEPTED) finishTurn();
-            else if (result==ShogiSession.Result.EXPIRED) finishTurn();
+            var result=session.submit(new ShogiSession.Drop(session.nextPlayer(),code,pos));
+            if (result==ShogiSession.Result.ACCEPTED || result==ShogiSession.Result.EXPIRED) finishTurn();
             else setStatus("Invalid drop.");
             boardPanel.repaint();
             return;
@@ -572,7 +560,7 @@ public class ShogiGUI extends JFrame {
                 setStatus("Select a piece to move.");
                 return;
             }
-            if (piece.getColor() != currentPlayer.getColor()) {
+            if (piece.getColor() != session.nextPlayer()) {
                 setStatus("That's not your piece!");
                 return;
             }
@@ -585,7 +573,7 @@ public class ShogiGUI extends JFrame {
         if (selected.equals(pos)) {
             selected = null;
             boardPanel.repaint();
-            setStatus(currentPlayer.getColor() + "'s turn");
+            setStatus(session.nextPlayer() + "'s turn");
             return;
         }
 
@@ -593,14 +581,14 @@ public class ShogiGUI extends JFrame {
         selected = null;
 
         if (makeMove(from, pos)) finishTurn();
-        else if (!gameOver) setStatus("Invalid move.");
+        else if (!session.isFinished()) setStatus("Invalid move.");
 
         boardPanel.repaint();
     }
 
     private void selectDrop() {
-        if (gameOver) return;
-        String[] choices = currentPlayer.getHandCounts().keySet().stream().sorted().toArray(String[]::new);
+        if (session.isFinished()) return;
+        String[] choices = (state.next()==Color.BLACK ? state.sente() : state.gote()).getHandCounts().keySet().stream().sorted().toArray(String[]::new);
         if (choices.length == 0) { setStatus("No pieces in hand."); return; }
         selectedDrop = (String) JOptionPane.showInputDialog(this, "Select a piece to drop", "Drop Piece",
                 JOptionPane.QUESTION_MESSAGE, null, choices, choices[0]);
@@ -610,38 +598,28 @@ public class ShogiGUI extends JFrame {
     }
 
     private void finishTurn() {
-        currentPlayer = session.nextPlayer()==Color.BLACK ? sente : gote;
+        state = session.snapshot();
+        board = state.board();
         if (session.isFinished()) {
             publishResult();
-        } else setStatus(currentPlayer.getColor()+"'s turn");
-        refreshDisplay();
+        } else {
+            setStatus(session.nextPlayer()+"'s turn");
+            refreshDisplay();
+        }
     }
 
     private boolean makeMove(Position from, Position to) {
-        if (!board.isLegalMove(from,to,currentPlayer.getColor())) return false;
+        if (!board.isLegalMove(from,to,session.nextPlayer())) return false;
         ShogiPiece piece = board.getPiece(from);
         boolean promote = board.canPromoteMove(from,to) && shouldPromote(piece,from,to);
-        if (gameOver) return false;
-        var result=session.submit(new ShogiSession.Play(currentPlayer.getColor(),from,to,promote));
+        if (session.isFinished()) return false;
+        var result=session.submit(new ShogiSession.Play(session.nextPlayer(),from,to,promote));
         if (result==ShogiSession.Result.EXPIRED) finishTurn();
         return result==ShogiSession.Result.ACCEPTED;
     }
 
     private boolean shouldPromote(ShogiPiece piece, Position from, Position to) {
-        // Auto-promote pieces that must promote
-        if (piece instanceof Pawn || piece instanceof Lance) {
-            if ((piece.getColor() == Color.BLACK && to.getRow() == 0) ||
-                    (piece.getColor() == Color.WHITE && to.getRow() == 8)) {
-                return true;
-            }
-        }
-
-        if (piece instanceof Knight) {
-            if ((piece.getColor() == Color.BLACK && to.getRow() <= 1) ||
-                    (piece.getColor() == Color.WHITE && to.getRow() >= 7)) {
-                return true;
-            }
-        }
+        if (board.requiresPromotion(from,to)) return true;
 
         // For optional promotion
         int choice = JOptionPane.showConfirmDialog(
@@ -652,14 +630,6 @@ public class ShogiGUI extends JFrame {
         );
         return choice == JOptionPane.YES_OPTION;
     }
-
-    private boolean isCheckmate(Color color) {
-        return board.isInCheck(color) && !board.hasLegalMoves(color == Color.BLACK ? sente : gote);
-    }
-
-
-
-
 
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {

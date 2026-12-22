@@ -9,12 +9,8 @@ import java.awt.geom.*;
 public class GoGUI extends JFrame {
     private Board board; // read-only presentation snapshot
     private GoSession session;
-    private Player blackPlayer;
-    private Player whitePlayer;
-    private Player currentPlayer;
     private JLabel statusLabel;
     private BoardPanel boardPanel;
-    private boolean gameOver;
     
     private static final int CELL_SIZE = 35;
     private static final int MARGIN = 30;
@@ -25,14 +21,15 @@ public class GoGUI extends JFrame {
         setupGUI();
     }
     
+    private static String playerName(Stone stone) {
+        return stone == Stone.BLACK ? "Black" : "White";
+    }
+
     private void initializeGame(int boardSize) {
         session = new GoSession(boardSize, Board.KoRule.valueOf(System.getProperty("games.go.ko","SIMPLE")),
             Board.ScoringRule.valueOf(System.getProperty("games.go.scoring","TERRITORY")), Double.parseDouble(System.getProperty("games.go.komi","6.5")));
         board = session.snapshot();
-        blackPlayer = new Player("Black", Stone.BLACK);
-        whitePlayer = new Player("White", Stone.WHITE);
-        currentPlayer = blackPlayer;
-        gameOver = false;
+
     }
     
     private void setupGUI() {
@@ -95,11 +92,11 @@ public class GoGUI extends JFrame {
     }
     
     private String getStatusText() {
-        if (gameOver) {
+        if (session.isFinished()) {
             return "Game Over";
         }
-        if (session.phase()==GoSession.Phase.SCORING) return currentPlayer.getName()+" scoring: click dead groups or accept. "+session.score();
-        return currentPlayer.getName() + "'s turn - Captures: Black " + 
+        if (session.phase()==GoSession.Phase.SCORING) return playerName(session.nextPlayer())+" scoring: click dead groups or accept. "+session.score();
+        return playerName(session.nextPlayer()) + "'s turn - Captures: Black " +
                board.getCaptures(Stone.BLACK) + ", White " + board.getCaptures(Stone.WHITE);
     }
     
@@ -108,30 +105,30 @@ public class GoGUI extends JFrame {
     }
     
     private void handlePass() {
-        if (gameOver) return;
+        if (session.isFinished()) return;
         
         if (session.phase()!=GoSession.Phase.PLAY) return;
         session.submit(new GoSession.Pass());
         board=session.snapshot();
-        switchPlayer(); updateStatus(); boardPanel.repaint();
+        updateStatus(); boardPanel.repaint();
     }
 
     private void scoringAction(GoSession.Action action) {
         if (session.phase()!=GoSession.Phase.SCORING) return;
         if (session.submit(action)!=Board.MoveResult.OK) return;
-        switchPlayer();
+
         if (session.isFinished()) endGame();
         updateStatus(); boardPanel.repaint();
     }
 
     private void handleResign() {
-        if (gameOver) return;
+        if (session.isFinished()) return;
         
-        Player winner = (currentPlayer == blackPlayer) ? whitePlayer : blackPlayer;
-        JOptionPane.showMessageDialog(this, 
-            currentPlayer.getName() + " resigns!\n" + winner.getName() + " wins!");
+        String winner = playerName(session.nextPlayer().opposite());
+        String message = playerName(session.nextPlayer()) + " resigns!\n" + winner + " wins!";
         session.submit(new GoSession.Resign());
-        gameOver = true;
+        JOptionPane.showMessageDialog(this, message);
+
         updateStatus();
     }
     
@@ -146,7 +143,6 @@ public class GoGUI extends JFrame {
     }
     
     private void endGame() {
-        gameOver = true;
         
         Board.Score score=session.score();
         double blackScore=score.black(), whiteScore=score.white();
@@ -163,16 +159,8 @@ public class GoGUI extends JFrame {
         updateStatus();
     }
     
-    private int countTerritory(Stone color) {
-        return board.countTerritory(color);
-    }
-    
-    private void switchPlayer() {
-        currentPlayer = session.nextPlayer() == Stone.BLACK ? blackPlayer : whitePlayer;
-    }
-    
     private boolean makeMove(Position pos) {
-        if (gameOver) return false;
+        if (session.isFinished()) return false;
         if (session.phase()==GoSession.Phase.SCORING) { scoringAction(new GoSession.MarkDead(pos)); return true; }
         Board.MoveResult result = session.submit(new GoSession.Place(pos));
         if (result != Board.MoveResult.OK) {
@@ -180,14 +168,10 @@ public class GoGUI extends JFrame {
             return false;
         }
         board = session.snapshot();
-        switchPlayer();
+
         updateStatus();
         return true;
     }
-    
-
-    
-
     
     private class BoardPanel extends JPanel {
         public BoardPanel() {
@@ -197,7 +181,7 @@ public class GoGUI extends JFrame {
             addMouseListener(new MouseAdapter() {
                 @Override
                 public void mouseClicked(MouseEvent e) {
-                    if (gameOver) return;
+                    if (session.isFinished()) return;
                     
                     int x = e.getX() - MARGIN;
                     int y = e.getY() - MARGIN;
@@ -260,7 +244,7 @@ public class GoGUI extends JFrame {
             }
             
             // Draw ko point indicator
-            if (board.getKoPoint() != null && !gameOver) {
+            if (board.getKoPoint() != null && !session.isFinished()) {
                 int x = MARGIN + board.getKoPoint().getCol() * CELL_SIZE;
                 int y = MARGIN + board.getKoPoint().getRow() * CELL_SIZE;
                 g2d.setColor(Color.RED);

@@ -20,7 +20,7 @@ public final class ShogiSession implements GameSession<SfenCodec.State, ShogiSes
     private SessionOutcome<Color> outcome;
     public ShogiSession() { this(new Board(),new Player("Sente",Color.BLACK),new Player("Gote",Color.WHITE),null); }
     public ShogiSession(common.MoveClock<Color> clock) { this(new Board(),new Player("Sente",Color.BLACK),new Player("Gote",Color.WHITE),clock); }
-    ShogiSession(Board board,Player sente,Player gote,common.MoveClock<Color> clock) {
+    private ShogiSession(Board board,Player sente,Player gote,common.MoveClock<Color> clock) {
         this.board=board; this.sente=sente; this.gote=gote; this.clock=clock;
         board.setupInitialPosition(); repetitions.record(board,sente,gote,next);
     }
@@ -28,7 +28,8 @@ public final class ShogiSession implements GameSession<SfenCodec.State, ShogiSes
     public synchronized String sfen() { return SfenCodec.encode(board,sente,gote,next,history.getTotalMoves()+1); }
     public synchronized Color nextPlayer() { return next; }
     public synchronized List<Move> history() { return List.copyOf(history.getAllMoves()); }
-    MoveHistory historyView() { return history; }
+    public synchronized String kifu() { return history.getKIFUNotation(); }
+    public synchronized String statistics() { return history.getStatistics(); }
     @Override public synchronized boolean isFinished() { return outcome!=null; }
     public synchronized SessionOutcome<Color> outcome() { return outcome; }
     private static Color other(Color c) { return c==Color.BLACK?Color.WHITE:Color.BLACK; }

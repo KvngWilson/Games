@@ -9,15 +9,11 @@ public final class Move {
     private final Piece movedPiece,capturedPiece;
     private final Board.Promotion promotion;
     private final String notation;
-    private final long timestamp;
-    public Move(Position from,Position to,Piece movedPiece,Piece capturedPiece) {
-        this(from,to,movedPiece,capturedPiece,null,null);
-    }
-    public Move(Position from,Position to,Piece movedPiece,Piece capturedPiece,Board.Promotion promotion,String notation) {
+    private Move(Position from,Position to,Piece movedPiece,Piece capturedPiece,Board.Promotion promotion,String notation) {
         this.from=Objects.requireNonNull(from); this.to=Objects.requireNonNull(to);
         this.movedPiece=Objects.requireNonNull(movedPiece).copy();
         this.capturedPiece=capturedPiece==null?null:capturedPiece.copy();
-        this.promotion=promotion; this.notation=notation; timestamp=System.currentTimeMillis();
+        this.promotion=promotion; this.notation=Objects.requireNonNull(notation);
     }
     public Position getFrom(){return from;}
     public Position getTo(){return to;}
@@ -25,8 +21,7 @@ public final class Move {
     public Piece getCapturedPiece(){return capturedPiece==null?null:capturedPiece.copy();}
     public boolean isCapture(){return capturedPiece!=null;}
     public Board.Promotion getPromotion(){return promotion;}
-    public String getNotation(){return generateNotation();}
-    public long getTimestamp(){return timestamp;}
+    public String getNotation(){return notation;}
     private static String letter(Piece p) {
         return p instanceof Knight?"N":p instanceof Bishop?"B":p instanceof Rook?"R":p instanceof Queen?"Q":p instanceof King?"K":"";
     }
@@ -34,11 +29,6 @@ public final class Move {
         return switch(p){case KNIGHT->"N";case BISHOP->"B";case ROOK->"R";case QUEEN->"Q";};
     }
     public String uci() { return from.toString()+to+(promotion==null?"":promotionLetter(promotion).toLowerCase(java.util.Locale.ROOT)); }
-    public String generateNotation() {
-        if (notation!=null) return notation;
-        return letter(movedPiece)+(isCapture()?(movedPiece instanceof Pawn?from.toString().substring(0,1):"")+"x":"")+to+
-            (promotion==null?"":"="+promotionLetter(promotion));
-    }
     public static Move describe(Board before,Board after,Position from,Position to,Board.Promotion choice) {
         Piece moving=before.getPiece(from), captured=before.getCapturedPiece(from,to);
         Board.Promotion promotion=moving instanceof Pawn pawn && pawn.shouldPromote(to)?choice:null;
@@ -62,7 +52,7 @@ public final class Move {
         if(after.isInCheck(opponent)) san+=after.hasLegalMoves(opponent)?"+":"#";
         return new Move(from,to,moving,captured,promotion,san);
     }
-    @Override public String toString(){return generateNotation()+" ("+from+" -> "+to+")";}
+    @Override public String toString(){return notation+" ("+from+" -> "+to+")";}
     @Override public boolean equals(Object other){return other instanceof Move m && from.equals(m.from)&&to.equals(m.to)&&promotion==m.promotion;}
     @Override public int hashCode(){return Objects.hash(from,to,promotion);}
 }

@@ -9,9 +9,9 @@ import java.util.concurrent.*;
  */
 public class ChessEngine {
     private common.EngineTransport transport;
-    private int skillLevel; // 0-20 (default 20 = maximum strength)
-    private int searchDepth; // How deep to analyze (default 20)
-    private long timePerMove; // Milliseconds per move (default 5000)
+    private final int skillLevel; // 0-20 (default 20 = maximum strength)
+    private final int searchDepth; // How deep to analyze (default 20)
+    private final long timePerMove; // Milliseconds per move (default 5000)
     private volatile boolean isReady;
     
     private static final String STOCKFISH_PATH = "stockfish"; // Assumes stockfish in PATH
@@ -59,13 +59,6 @@ public class ChessEngine {
      * Set engine option
      */
     private void setOption(String name, int value) throws IOException {
-        sendCommand("setoption name " + name + " value " + value);
-    }
-    
-    /**
-     * Set engine option (string value)
-     */
-    private void setOption(String name, String value) throws IOException {
         sendCommand("setoption name " + name + " value " + value);
     }
     
@@ -264,38 +257,6 @@ public class ChessEngine {
                     break;
             }
         }
-    }
-    
-    /**
-     * Set skill level (0-20)
-     */
-    public synchronized void setSkillLevel(int level) throws IOException {
-        if (level < 0 || level > 20) {
-            throw new IllegalArgumentException("Skill level must be 0-20");
-        }
-        this.skillLevel = level;
-        setOption("Skill Level", level);
-    }
-    
-    /**
-     * Set search depth
-     */
-    public synchronized void setSearchDepth(int depth) {
-        this.searchDepth = depth;
-    }
-    
-    /**
-     * Set time per move (milliseconds)
-     */
-    public synchronized void setTimePerMove(long timeMs) {
-        this.timePerMove = timeMs;
-    }
-    
-    /**
-     * Get engine name and version
-     */
-    public String getEngineInfo() {
-        return "Stockfish Chess Engine (Skill Level: " + skillLevel + ")";
     }
     
     /**

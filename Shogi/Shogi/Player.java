@@ -64,8 +64,4 @@ public class Player {
         return counts;
     }
     
-    public String getCapturedPiecesDisplay() {
-        // Simplified - same as hand display for now
-        return getHandDisplay();
-    }
 }

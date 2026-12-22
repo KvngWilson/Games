@@ -78,7 +78,7 @@ public class ShogiE2ETest {
         // Place black pawn near promotion zone
         Position pawnPos = new Position(3, 4);
         Pawn pawn = new Pawn(Color.BLACK);
-        board.placePiece(pawnPos, pawn);
+        board.setPiece(pawnPos, pawn);
         
         // Move into promotion zone
         Position promoPos = new Position(2, 4);
@@ -99,7 +99,7 @@ public class ShogiE2ETest {
         Board testBoard = new Board();
         Rook rook = new Rook(Color.BLACK);
         Position center = new Position(4, 4);
-        testBoard.placePiece(center, rook);
+        testBoard.setPiece(center, rook);
         
         // Before promotion - cannot move diagonally
         assertFalse(rook.isValidMove(center, new Position(3, 3), testBoard));
@@ -121,7 +121,7 @@ public class ShogiE2ETest {
         Board testBoard = new Board();
         Bishop bishop = new Bishop(Color.BLACK);
         Position center = new Position(4, 4);
-        testBoard.placePiece(center, bishop);
+        testBoard.setPiece(center, bishop);
         
         // Before promotion - cannot move orthogonally
         assertFalse(bishop.isValidMove(center, new Position(3, 4), testBoard));
@@ -177,7 +177,7 @@ public class ShogiE2ETest {
         // Place black pawn at second-to-last rank
         Position pawnPos = new Position(1, 4);
         Pawn pawn = new Pawn(Color.BLACK);
-        board.placePiece(pawnPos, pawn);
+        board.setPiece(pawnPos, pawn);
         
         // Move to last rank
         Position lastRank = new Position(0, 4);
@@ -227,7 +227,7 @@ public class ShogiE2ETest {
         String dropCode = captured.getHandNotation();
         ShogiPiece toDrop = whitePlayer.getFromHand(dropCode);
         whitePlayer.removeFromHand(dropCode);
-        board.placePiece(dropPos, toDrop);
+        board.setPiece(dropPos, toDrop);
         
         assertNotNull(board.getPiece(dropPos));
         assertNull(whitePlayer.getFromHand(dropCode));
@@ -271,7 +271,7 @@ public class ShogiE2ETest {
         Board testBoard = new Board();
         SilverGeneral silver = new SilverGeneral(Color.BLACK);
         Position center = new Position(4, 4);
-        testBoard.placePiece(center, silver);
+        testBoard.setPiece(center, silver);
         
         // Before promotion - cannot move sideways
         assertFalse(silver.isValidMove(center, new Position(4, 3), testBoard));
@@ -292,13 +292,13 @@ public class ShogiE2ETest {
     public void testComplexCaptureChain() {
         // Set up pieces for multiple captures
         board.setPiece(new Position(4, 4), null);
-        board.placePiece(new Position(4, 4), new Rook(Color.BLACK));
+        board.setPiece(new Position(4, 4), new Rook(Color.BLACK));
         
         board.setPiece(new Position(4, 6), null);
-        board.placePiece(new Position(4, 6), new Pawn(Color.WHITE));
+        board.setPiece(new Position(4, 6), new Pawn(Color.WHITE));
         
         board.setPiece(new Position(4, 7), null);
-        board.placePiece(new Position(4, 7), new Lance(Color.WHITE));
+        board.setPiece(new Position(4, 7), new Lance(Color.WHITE));
         
         Rook rook = (Rook) board.getPiece(new Position(4, 4));
         

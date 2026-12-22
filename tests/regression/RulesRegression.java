@@ -5,7 +5,7 @@ public final class RulesRegression {
         b.setPieceAt(new Chess.Position("h1"),new Chess.pieces.King(Chess.Color.WHITE));
         b.setPieceAt(new Chess.Position("h8"),new Chess.pieces.King(Chess.Color.BLACK));
         b.setPieceAt(new Chess.Position("a7"),new Chess.pieces.Pawn(Chess.Color.WHITE));
-        if(!b.movePiece(new Chess.Position("a7"),new Chess.Position("a8"),Chess.Board.Promotion.KNIGHT)||!(b.getPieceAt(new Chess.Position("a8")) instanceof Chess.pieces.Knight))throw new AssertionError("promotion");
+        if(!b.movePiece(new Chess.Position("a7"),new Chess.Position("a8"),Chess.Board.Promotion.KNIGHT)||!(b.getPiece(new Chess.Position("a8")) instanceof Chess.pieces.Knight))throw new AssertionError("promotion");
         Go.Board g=new Go.Board(3,Go.Board.KoRule.POSITIONAL_SUPERKO);
         g.play(new Go.Position(0,0),Go.Stone.BLACK); g.play(new Go.Position(2,2),Go.Stone.WHITE);
         Go.Board.Score score=g.score(Go.Board.ScoringRule.AREA,6.5,java.util.Set.of());

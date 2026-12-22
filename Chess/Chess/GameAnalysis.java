@@ -11,21 +11,19 @@ public class GameAnalysis {
     private List<MoveAnalysis> moveAnalyses;
     private final List<Move> cachedMoves = new ArrayList<>();
     private Board cachedBoard = new Board();
-    private MoveHistory moveHistory;
     
     /**
      * Create game analysis with engine
      */
-    public GameAnalysis(ChessEngine engine, MoveHistory moveHistory) {
+    public GameAnalysis(ChessEngine engine) {
         this.engine = engine;
-        this.moveHistory = moveHistory;
         this.moveAnalyses = new ArrayList<>();
     }
     
     /**
      * Analyze a single move
      */
-    public MoveAnalysis analyzeMove(Move move, Board boardBeforeMove, Board boardAfterMove) {
+    private MoveAnalysis analyzeMove(Move move, Board boardBeforeMove, Board boardAfterMove) {
         try {
             String fenBefore = boardBeforeMove.getFEN();
             String fenAfter = boardAfterMove.getFEN();
@@ -74,10 +72,6 @@ public class GameAnalysis {
         return fen.split("\\s+")[1].equals("b") ? -score : score;
     }
 
-    public GameAnalysisResult analyzeGame(Board board) {
-        return analyzeGame(moveHistory.getAllMoves());
-    }
-
     /** Called by one worker; an unchanged history prefix is never searched again. */
     public synchronized GameAnalysisResult analyzeGame(List<Move> moves) {
         GameAnalysisResult result = new GameAnalysisResult();
@@ -99,13 +93,6 @@ public class GameAnalysis {
         result.moveAnalyses = new ArrayList<>(moveAnalyses);
         result.calculateStatistics();
         return result;
-    }
-    
-    /**
-     * Get suggested best move for a position
-     */
-    public String getSuggestedMove(String fen) throws IOException {
-        return engine.getBestMoveWithTime(fen);
     }
     
     /**
@@ -142,62 +129,6 @@ public class GameAnalysis {
             System.err.println("Error analyzing position: " + e.getMessage());
             return null;
         }
-    }
-    
-    /**
-     * Get all move analyses
-     */
-    public List<MoveAnalysis> getMoveAnalyses() {
-        return new ArrayList<>(moveAnalyses);
-    }
-    
-    /**
-     * Get analysis of a specific move
-     */
-    public MoveAnalysis getMoveAnalysis(int moveIndex) {
-        if (moveIndex >= 0 && moveIndex < moveAnalyses.size()) {
-            return moveAnalyses.get(moveIndex);
-        }
-        return null;
-    }
-    
-    /**
-     * Get blunders in game
-     */
-    public List<MoveAnalysis> getBlunders() {
-        List<MoveAnalysis> blunders = new ArrayList<>();
-        for (MoveAnalysis analysis : moveAnalyses) {
-            if (analysis.isBlunder) {
-                blunders.add(analysis);
-            }
-        }
-        return blunders;
-    }
-    
-    /**
-     * Get mistakes in game
-     */
-    public List<MoveAnalysis> getMistakes() {
-        List<MoveAnalysis> mistakes = new ArrayList<>();
-        for (MoveAnalysis analysis : moveAnalyses) {
-            if (analysis.isMistake) {
-                mistakes.add(analysis);
-            }
-        }
-        return mistakes;
-    }
-    
-    /**
-     * Get best moves in game
-     */
-    public List<MoveAnalysis> getBestMoves() {
-        List<MoveAnalysis> bestMoves = new ArrayList<>();
-        for (MoveAnalysis analysis : moveAnalyses) {
-            if (analysis.isExcellentMove) {
-                bestMoves.add(analysis);
-            }
-        }
-        return bestMoves;
     }
     
     /**

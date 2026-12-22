@@ -22,7 +22,7 @@ board and rule checks ----- move history / record
       +---- immutable or isolated snapshots -> analysis/presentation
 ```
 
-Sessions serialize Chess and Shogi move submission, own turn order and terminal result, and invoke the clock before committing a validated action. Go separates play and negotiated scoring. Board APIs remain available for analysis and fixtures; direct board mutation is not a game command. Legacy Chess history and GUI board views remain for compatibility, so this is not a fully immutable architecture.
+Sessions serialize Chess and Shogi move submission, own turn order and terminal result, and invoke the clock before committing a validated action. Go separates play and negotiated scoring. Board APIs remain available for analysis and fixtures; direct board mutation is not a game command. Controllers access isolated board/hand snapshots and read-only history queries. Sessions own mutable game state; turn order and terminal decisions are never duplicated in controllers.
 
 The shared game result recorder is idempotent per session and publishes to a single local rating service. Player ratings and statistics have one source of truth, with an independent store per game. The active Chess and Shogi clocks implement the MoveClock contract while preserving their game-specific semantics.
 

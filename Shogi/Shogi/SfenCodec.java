@@ -42,7 +42,7 @@ public final class SfenCodec {
                 ShogiPiece p=piece(ch);
                 if(p instanceof King) { if(p.getColor()==Color.BLACK) bk++; else wk++; }
                 if(promoted&&(p instanceof King||p instanceof GoldGeneral)) throw new IllegalArgumentException("Invalid promoted piece");
-                p.setPromoted(promoted); promoted=false; b.placePiece(new Position(r,c++),p);
+                p.setPromoted(promoted); promoted=false; b.setPiece(new Position(r,c++),p);
             }
             if(promoted||c!=9) throw new IllegalArgumentException("Invalid rank");
         }

@@ -28,7 +28,7 @@ public class King extends Piece {
     }
 
     private boolean canMoveTo(Position to, Board board) {
-        Piece targetPiece = board.getPieceAt(to);
+        Piece targetPiece = board.getPiece(to);
         return targetPiece == null || targetPiece.getColor() != this.getColor();
     }
 
@@ -37,7 +37,7 @@ public class King extends Piece {
         if (from.getRow() != homeRow || from.getCol() != 4 || to.getRow() != homeRow) return false;
         int direction = Integer.signum(to.getCol() - from.getCol());
         int rookCol = direction > 0 ? 7 : 0;
-        Piece rook = board.getPieceAt(new Position(homeRow, rookCol));
+        Piece rook = board.getPiece(new Position(homeRow, rookCol));
         if (!(rook instanceof Rook) || rook.getColor() != color || rook.hasMoved()) return false;
         for (int c = from.getCol() + direction; c != rookCol; c += direction) {
             if (!board.isEmpty(new Position(homeRow, c))) return false;

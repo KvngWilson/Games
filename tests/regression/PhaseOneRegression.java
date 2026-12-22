@@ -78,7 +78,7 @@ public final class PhaseOneRegression {
         try{
             System.setIn(data);System.setOut(new java.io.PrintStream(java.io.OutputStream.nullOutputStream()));
             var game=new Chess.ChessGame(true,75);game.start(new Scanner(System.in));
-            check(game.getMoveHistory().getTotalMoves()==0,"late console move");
+            check(game.history().isEmpty(),"late console move");
         }finally{System.setIn(previous);System.setOut(oldOut);}
         System.out.println("PASS phase-one session, clock, record, scoring and result regressions");
     }

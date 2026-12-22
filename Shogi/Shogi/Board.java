@@ -105,10 +105,6 @@ public class Board {
         return piece;
     }
     
-    public void placePiece(Position pos, ShogiPiece piece) {
-        setPiece(pos, piece);
-    }
-    
     public boolean isInBounds(Position pos) {
         return pos.getRow() >= 0 && pos.getRow() < 9 && pos.getCol() >= 0 && pos.getCol() < 9;
     }
@@ -165,7 +161,7 @@ public class Board {
         ShogiPiece dropped = piece.copy();
         dropped.setColor(color);
         dropped.setPromoted(false);
-        next.placePiece(to, dropped);
+        next.setPiece(to, dropped);
         if (next.isInCheck(color)) return false;
         if (dropped instanceof Pawn) {
             Color opponent = color == Color.BLACK ? Color.WHITE : Color.BLACK;
@@ -195,14 +191,19 @@ public class Board {
             && (isInPromotionZone(from,p.getColor()) || isInPromotionZone(to,p.getColor()));
     }
 
+    public boolean requiresPromotion(Position from, Position to) {
+        ShogiPiece moving = getPiece(from);
+        if (moving == null || moving.isPromoted()) return false;
+        int last = moving.getColor() == Color.BLACK ? 0 : 8;
+        return ((moving instanceof Pawn || moving instanceof Lance) && to.getRow() == last)
+                || (moving instanceof Knight && Math.abs(to.getRow() - last) < 2);
+    }
+
     /** Shared controller-independent move application. Null indicates rejection. */
     public Move play(Player player, Position from, Position to, boolean promote) {
         if (player == null || !isLegalMove(from,to,player.getColor())) return null;
         ShogiPiece moving = getPiece(from);
-        int last = player.getColor()==Color.BLACK ? 0 : 8;
-        boolean mandatory = !moving.isPromoted() && ((moving instanceof Pawn || moving instanceof Lance) && to.getRow()==last
-            || moving instanceof Knight && Math.abs(to.getRow()-last)<2);
-        boolean promotion = promote || mandatory;
+        boolean promotion = promote || requiresPromotion(from,to);
         if (promotion && !canPromoteMove(from,to)) return null;
         ShogiPiece victim = getPiece(to);
         ShogiPiece captured = victim == null ? null : victim.copy();
@@ -219,7 +220,7 @@ public class Board {
         ShogiPiece piece=player.getFromHand(code);
         if (!isLegalDrop(piece,to,player.getColor())) return null;
         piece.setColor(player.getColor()); piece.setPromoted(false);
-        placePiece(to,piece); player.removeFromHand(code);
+        setPiece(to,piece); player.removeFromHand(code);
         return new Move(to,piece.copy());
     }
 

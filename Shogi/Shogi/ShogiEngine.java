@@ -10,13 +10,12 @@ import java.io.*;
 public class ShogiEngine {
     private common.EngineTransport transport;
     private boolean isInitialized;
-    private int searchDepth;
-    private long timePerMove;
-    private long byoyomiTime;
-    private String enginePath;
-    private String engineName;
-    private int threads;
-    private int hashSizeMb;
+    private final int searchDepth;
+    private final long timePerMove;
+    private final long byoyomiTime;
+    private final String enginePath;
+    private final int threads;
+    private final int hashSizeMb;
     
     /**
      * Create engine with default path (looks for "shogi-engine" in PATH)
@@ -50,9 +49,6 @@ public class ShogiEngine {
             // Wait for usiok response
             String line;
             while ((line = readLine()) != null) {
-                if (line.startsWith("id name")) {
-                    engineName = line.substring("id name".length()).trim();
-                }
                 if (line.equals("usiok")) {
                     break;
                 }
@@ -109,20 +105,6 @@ public class ShogiEngine {
     }
     
     /**
-     * Get best move for given SFEN position
-     */
-    public synchronized String getBestMove(String sfen) throws IOException {
-        return getBestMoveWithTime(sfen, timePerMove, byoyomiTime);
-    }
-    
-    /**
-     * Get best move with specific time limit
-     */
-    public synchronized String getBestMoveWithTime(String sfen, long timeMs) throws IOException {
-        return getBestMoveWithTime(sfen, timeMs, byoyomiTime);
-    }
-
-    /**
      * Get best move with default time control
      */
     public synchronized String getBestMoveWithTime(String sfen) throws IOException {
@@ -132,7 +114,7 @@ public class ShogiEngine {
     /**
      * Get best move with time limit and byoyomi
      */
-    public synchronized String getBestMoveWithTime(String sfen, long timeMs, long byoyomiMs) throws IOException {
+    private String getBestMoveWithTime(String sfen, long timeMs, long byoyomiMs) throws IOException {
         if (!isInitialized) {
             throw new IOException("Engine not initialized");
         }
@@ -144,30 +126,6 @@ public class ShogiEngine {
         sendCommand("go btime " + timeMs + " wtime " + timeMs + " byoyomi " + byoyomiMs);
         
         // Wait for bestmove response
-        String line;
-        while ((line = readLine()) != null) {
-            if (line.startsWith("bestmove")) {
-                String[] parts = line.split(" ");
-                if (parts.length >= 2) {
-                    return parts[1];
-                }
-            }
-        }
-        
-        return null;
-    }
-    
-    /**
-     * Get best move with depth limit
-     */
-    public synchronized String getBestMoveWithDepth(String sfen, int depth) throws IOException {
-        if (!isInitialized) {
-            throw new IOException("Engine not initialized");
-        }
-
-        sendPosition(sfen);
-        sendCommand("go depth " + depth);
-        
         String line;
         while ((line = readLine()) != null) {
             if (line.startsWith("bestmove")) {
@@ -261,47 +219,6 @@ public class ShogiEngine {
     }
     
     /**
-     * Set search depth
-     */
-    public synchronized void setSearchDepth(int depth) {
-        this.searchDepth = depth;
-    }
-    
-    /**
-     * Set time per move
-     */
-    public synchronized void setTimePerMove(long timeMs) {
-        this.timePerMove = timeMs;
-    }
-
-    /**
-     * Set byoyomi time per move
-     */
-    public synchronized void setByoyomiTime(long byoyomiMs) {
-        this.byoyomiTime = byoyomiMs;
-    }
-
-    /**
-     * Set engine threads
-     */
-    public synchronized void setThreads(int threads) throws IOException {
-        this.threads = Math.max(1, threads);
-        if (isInitialized) {
-            setOption("USI_Threads", this.threads);
-        }
-    }
-
-    /**
-     * Set engine hash size (MB)
-     */
-    public synchronized void setHashSizeMb(int hashSizeMb) throws IOException {
-        this.hashSizeMb = Math.max(32, hashSizeMb);
-        if (isInitialized) {
-            setOption("USI_Hash", this.hashSizeMb);
-        }
-    }
-    
-    /**
      * Shutdown engine
      */
     public synchronized void shutdown() {
@@ -328,15 +245,6 @@ public class ShogiEngine {
         return isInitialized && transport != null && transport.isAlive();
     }
     
-    /**
-     * Get engine information
-     */
-    public String getEngineInfo() {
-        String name = (engineName == null || engineName.isEmpty()) ? "Shogi Engine" : engineName;
-        return String.format("%s (Path: %s, Depth: %d, Time: %dms, Byoyomi: %dms)", 
-            name, enginePath, searchDepth, timePerMove, byoyomiTime);
-    }
-
     private void setOption(String name, int value) throws IOException {
         sendRawCommand("setoption name " + name + " value " + value);
     }
@@ -361,26 +269,10 @@ public class ShogiEngine {
         }
     }
 
-    private String normalizeSfen(String sfen) {
-        if (sfen == null || sfen.trim().isEmpty()) {
-            return "startpos";
-        }
-        if ("startpos".equals(sfen.trim())) {
-            return "startpos";
-        }
-        if (sfen.contains(" ")) {
-            return sfen;
-        }
-        return sfen + " b - 1";
-    }
-
     private void sendPosition(String sfen) throws IOException {
-        String normalized = normalizeSfen(sfen);
-        if ("startpos".equals(normalized)) {
-            sendCommand("position startpos");
-        } else {
-            sendCommand("position sfen " + normalized);
-        }
+        // Only complete, validated SFEN positions from the session are accepted.
+        SfenCodec.State state = SfenCodec.decode(sfen);
+        sendCommand("position sfen " + SfenCodec.encode(state.board(), state.sente(), state.gote(), state.next(), state.moveNumber()));
     }
 
     private void parseInfoLine(String line, AnalysisResult result) {

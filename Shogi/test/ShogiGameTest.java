@@ -98,7 +98,7 @@ public class ShogiGameTest {
         Board emptyBoard = new Board();
         GoldGeneral gold = new GoldGeneral(Color.BLACK);
         Position center = new Position(4, 4);
-        emptyBoard.placePiece(center, gold);
+        emptyBoard.setPiece(center, gold);
         
         // Gold can move forward, sideways, and diagonally forward
         assertTrue(gold.isValidMove(center, new Position(3, 4), emptyBoard)); // Forward
@@ -119,7 +119,7 @@ public class ShogiGameTest {
         Board emptyBoard = new Board();
         SilverGeneral silver = new SilverGeneral(Color.BLACK);
         Position center = new Position(4, 4);
-        emptyBoard.placePiece(center, silver);
+        emptyBoard.setPiece(center, silver);
         
         // Silver can move forward and diagonally
         assertTrue(silver.isValidMove(center, new Position(3, 4), emptyBoard)); // Forward
@@ -153,7 +153,7 @@ public class ShogiGameTest {
         Board emptyBoard = new Board();
         Lance lance = new Lance(Color.BLACK);
         Position from = new Position(4, 4);
-        emptyBoard.placePiece(from, lance);
+        emptyBoard.setPiece(from, lance);
         
         // Can move any number of squares forward (toward row 0 for black)
         assertTrue(lance.isValidMove(from, new Position(3, 4), emptyBoard));
@@ -171,7 +171,7 @@ public class ShogiGameTest {
         Board emptyBoard = new Board();
         Rook rook = new Rook(Color.BLACK);
         Position center = new Position(4, 4);
-        emptyBoard.placePiece(center, rook);
+        emptyBoard.setPiece(center, rook);
         
         // Vertical and horizontal movement
         assertTrue(rook.isValidMove(center, new Position(0, 4), emptyBoard));
@@ -189,7 +189,7 @@ public class ShogiGameTest {
         Board emptyBoard = new Board();
         Bishop bishop = new Bishop(Color.BLACK);
         Position center = new Position(4, 4);
-        emptyBoard.placePiece(center, bishop);
+        emptyBoard.setPiece(center, bishop);
         
         // Diagonal movement
         assertTrue(bishop.isValidMove(center, new Position(0, 0), emptyBoard));
@@ -268,7 +268,7 @@ public class ShogiGameTest {
         Rook rook = new Rook(Color.BLACK);
         rook.promote();
         Position center = new Position(4, 4);
-        emptyBoard.placePiece(center, rook);
+        emptyBoard.setPiece(center, rook);
         
         // Still moves like rook
         assertTrue(rook.isValidMove(center, new Position(0, 4), emptyBoard));
@@ -285,7 +285,7 @@ public class ShogiGameTest {
         Bishop bishop = new Bishop(Color.BLACK);
         bishop.promote();
         Position center = new Position(4, 4);
-        emptyBoard.placePiece(center, bishop);
+        emptyBoard.setPiece(center, bishop);
         
         // Still moves diagonally
         assertTrue(bishop.isValidMove(center, new Position(0, 0), emptyBoard));

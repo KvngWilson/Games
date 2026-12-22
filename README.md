@@ -14,7 +14,7 @@ java -cp bin launcher.GamesLauncher go --cli
 bash run-games.sh
 ```
 
-The launcher accepts `chess`, `shogi`, `go`, `--help`, `--version`, and `--replay FILE`. Append `--cli` to a game for the console interface. Swing requires a graphical desktop.
+With no arguments, the shell wrapper builds and opens the same Swing game chooser as the packaged launcher. The launcher accepts `chess`, `shogi`, `go`, `--help`, `--version`, and `--replay FILE`. Append `--cli` to a game for the console interface. Swing requires a graphical desktop.
 
 ## Gameplay
 

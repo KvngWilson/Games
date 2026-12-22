@@ -144,33 +144,33 @@ public final class RegressionSuite {
     private static void shogi() {
         test("Shogi king safety and clone isolation", () -> {
             Shogi.Board b=new Shogi.Board();
-            b.placePiece(s(8,4),new Shogi.pieces.King(Shogi.Color.BLACK));
-            b.placePiece(s(7,4),new Shogi.pieces.GoldGeneral(Shogi.Color.BLACK));
-            b.placePiece(s(0,4),new Shogi.pieces.Rook(Shogi.Color.WHITE));
-            b.placePiece(s(0,0),new Shogi.pieces.King(Shogi.Color.WHITE));
+            b.setPiece(s(8,4),new Shogi.pieces.King(Shogi.Color.BLACK));
+            b.setPiece(s(7,4),new Shogi.pieces.GoldGeneral(Shogi.Color.BLACK));
+            b.setPiece(s(0,4),new Shogi.pieces.Rook(Shogi.Color.WHITE));
+            b.setPiece(s(0,0),new Shogi.pieces.King(Shogi.Color.WHITE));
             check(!b.isLegalMove(s(7,4),s(7,3),Shogi.Color.BLACK),"pinned gold escaped");
             check(b.isLegalMove(s(7,4),s(6,4),Shogi.Color.BLACK),"legal block rejected");
             Shogi.Board copy=b.clone(); copy.getPiece(s(0,4)).promote();
             check(!b.getPiece(s(0,4)).isPromoted(),"clone promotion leaked");
         });
         test("Shogi legal defensive drop and nifu/dead rank", () -> {
-            Shogi.Board b=new Shogi.Board(); b.placePiece(s(8,4),new Shogi.pieces.King(Shogi.Color.BLACK));
-            b.placePiece(s(0,4),new Shogi.pieces.Rook(Shogi.Color.WHITE)); b.placePiece(s(0,0),new Shogi.pieces.King(Shogi.Color.WHITE));
+            Shogi.Board b=new Shogi.Board(); b.setPiece(s(8,4),new Shogi.pieces.King(Shogi.Color.BLACK));
+            b.setPiece(s(0,4),new Shogi.pieces.Rook(Shogi.Color.WHITE)); b.setPiece(s(0,0),new Shogi.pieces.King(Shogi.Color.WHITE));
             check(b.isInCheck(Shogi.Color.BLACK),"check missing");
             Shogi.pieces.Pawn p=new Shogi.pieces.Pawn(Shogi.Color.WHITE);
             check(b.isLegalDrop(p,s(4,4),Shogi.Color.BLACK),"defensive drop rejected");
             check(!b.isLegalDrop(p,s(4,3),Shogi.Color.BLACK),"non-blocking drop accepted");
-            b.placePiece(s(6,4),new Shogi.pieces.Pawn(Shogi.Color.BLACK));
+            b.setPiece(s(6,4),new Shogi.pieces.Pawn(Shogi.Color.BLACK));
             check(!b.isLegalDrop(p,s(4,4),Shogi.Color.BLACK),"nifu accepted");
             check(!b.isLegalDrop(p,s(0,3),Shogi.Color.BLACK),"dead rank accepted");
         });
         test("Shogi pawn-drop mate restriction", () -> {
             Shogi.Board b=new Shogi.Board();
-            b.placePiece(s(0,4),new Shogi.pieces.King(Shogi.Color.WHITE));
-            b.placePiece(s(8,8),new Shogi.pieces.King(Shogi.Color.BLACK));
-            b.placePiece(s(2,4),new Shogi.pieces.GoldGeneral(Shogi.Color.BLACK));
-            b.placePiece(s(0,3),new Shogi.pieces.Lance(Shogi.Color.WHITE));
-            b.placePiece(s(0,5),new Shogi.pieces.Lance(Shogi.Color.WHITE));
+            b.setPiece(s(0,4),new Shogi.pieces.King(Shogi.Color.WHITE));
+            b.setPiece(s(8,8),new Shogi.pieces.King(Shogi.Color.BLACK));
+            b.setPiece(s(2,4),new Shogi.pieces.GoldGeneral(Shogi.Color.BLACK));
+            b.setPiece(s(0,3),new Shogi.pieces.Lance(Shogi.Color.WHITE));
+            b.setPiece(s(0,5),new Shogi.pieces.Lance(Shogi.Color.WHITE));
             Shogi.pieces.Pawn p=new Shogi.pieces.Pawn(Shogi.Color.BLACK);
             check(!b.isLegalDrop(p,s(1,4),Shogi.Color.BLACK),"pawn-drop mate accepted");
             b.setPiece(s(0,3),null);

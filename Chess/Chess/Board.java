@@ -72,20 +72,20 @@ public class Board {
         System.out.println(" a b c d e f g h \n");
     }
 
-    public Piece getPieceAt(Position pos) {
+    public int halfmoveClock() { return halfmoveClock; }
+
+    public int fullmoveNumber() { return fullmoveNumber; }
+
+    public Piece getPiece(Position pos) {
         return squares[pos.getRow()][pos.getCol()];
     }
 
-    public Piece getPiece(Position pos) {
-        return getPieceAt(pos);
-    }
-
     public boolean isEmpty(Position pos) {
-        return getPieceAt(pos) == null;
+        return getPiece(pos) == null;
     }
 
     public boolean isEnemy(Position pos, Color color) {
-        Piece piece = getPieceAt(pos);
+        Piece piece = getPiece(pos);
         return piece != null && piece.getColor() != color;
     }
 
@@ -100,7 +100,7 @@ public class Board {
     public enum Promotion { QUEEN, ROOK, BISHOP, KNIGHT }
     public boolean movePiece(Position from, Position to, Promotion promotion) {
         if (promotion == null || !isLegalMove(from, to)) return false;
-        Piece moving = getPieceAt(from);
+        Piece moving = getPiece(from);
         applyUnchecked(from, to);
         if (moving instanceof Pawn pawn && pawn.shouldPromote(to)) {
             Piece promoted = switch (promotion) {
@@ -121,8 +121,8 @@ public class Board {
 
     public boolean isLegalMove(Position from, Position to) {
         if (!inBounds(from) || !inBounds(to) || from.equals(to)) return false;
-        Piece piece = getPieceAt(from);
-        Piece target = getPieceAt(to);
+        Piece piece = getPiece(from);
+        Piece target = getPiece(to);
         if (piece == null || target instanceof King || !piece.isValidMove(from, to, this)) return false;
         Board test = clone();
         test.applyUnchecked(from, to);
@@ -132,7 +132,7 @@ public class Board {
     public boolean hasLegalMoves(Color color) {
         for (int r = 0; r < 8; r++) for (int c = 0; c < 8; c++) {
             Position from = new Position(r, c);
-            Piece piece = getPieceAt(from);
+            Piece piece = getPiece(from);
             if (piece == null || piece.getColor() != color) continue;
             for (int tr = 0; tr < 8; tr++) for (int tc = 0; tc < 8; tc++) {
                 if (isLegalMove(from, new Position(tr, tc))) return true;
@@ -145,20 +145,20 @@ public class Board {
         if (!inBounds(from) || !inBounds(to) || !to.equals(enPassantTarget) || !isEmpty(to)) return false;
         int direction = color == Color.WHITE ? -1 : 1;
         if (to.getRow() - from.getRow() != direction || Math.abs(to.getCol() - from.getCol()) != 1) return false;
-        Piece victim = getPieceAt(new Position(from.getRow(), to.getCol()));
+        Piece victim = getPiece(new Position(from.getRow(), to.getCol()));
         return victim instanceof Pawn && victim.getColor() != color;
     }
 
     public Piece getCapturedPiece(Position from, Position to) {
-        Piece piece = getPieceAt(from);
+        Piece piece = getPiece(from);
         if (piece instanceof Pawn && isEnPassantCapture(from, to, piece.getColor())) {
-            return getPieceAt(new Position(from.getRow(), to.getCol()));
+            return getPiece(new Position(from.getRow(), to.getCol()));
         }
-        return getPieceAt(to);
+        return getPiece(to);
     }
 
     private void applyUnchecked(Position from, Position to) {
-        Piece piece = getPieceAt(from);
+        Piece piece = getPiece(from);
         boolean capture = getCapturedPiece(from, to) != null;
         boolean enPassant = piece instanceof Pawn && isEnPassantCapture(from, to, piece.getColor());
         if (enPassant) setPieceAt(new Position(from.getRow(), to.getCol()), null);
@@ -169,7 +169,7 @@ public class Board {
             int rookCol = to.getCol() == 6 ? 7 : 0;
             int targetCol = to.getCol() == 6 ? 5 : 3;
             Position rookFrom = new Position(from.getRow(), rookCol);
-            Piece rook = getPieceAt(rookFrom);
+            Piece rook = getPiece(rookFrom);
             setPieceAt(new Position(from.getRow(), targetCol), rook);
             setPieceAt(rookFrom, null);
             rook.markMoved();
@@ -335,8 +335,8 @@ public class Board {
             int row = enPassantTarget.getRow() + (sideToMove == Color.WHITE ? 1 : -1);
             for (int dc : new int[] {-1, 1}) {
                 Position from = new Position(row, enPassantTarget.getCol() + dc);
-                if (inBounds(from) && getPieceAt(from) instanceof Pawn
-                        && getPieceAt(from).getColor() == sideToMove && isLegalMove(from, enPassantTarget)) {
+                if (inBounds(from) && getPiece(from) instanceof Pawn
+                        && getPiece(from).getColor() == sideToMove && isLegalMove(from, enPassantTarget)) {
                     ep = fields[3]; break;
                 }
             }

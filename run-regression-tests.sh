@@ -11,7 +11,7 @@ java -cp "$classes" RegressionSuite "$PWD/tests/regression/fake-stockfish.sh"
 
 java -cp "$classes" ClockRegression
 
-java -cp "$classes" EngineRegression "$PWD/tests/regression/silent-engine.sh" "$PWD/tests/regression/blocked-engine.sh"
+java -cp "$classes" EngineRegression "$PWD/tests/regression/silent-engine.sh" "$PWD/tests/regression/blocked-engine.sh" "$PWD/tests/regression/fake-usi.sh"
 
 java -cp "$classes" RulesRegression
 
@@ -20,3 +20,5 @@ java -cp "$classes" SessionRegression
 java -cp "$classes" FormatRegression
 
 java -cp "$classes" PhaseOneRegression
+
+java -cp "$classes" CleanupRegression

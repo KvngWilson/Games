@@ -1,14 +1,12 @@
 package Shogi;
 
 import Shogi.pieces.ShogiPiece;
-import java.io.Serializable;
 
 /**
  * Represents a single move in Shogi with complete notation support.
  * Supports both regular moves and piece drops.
  */
-public class Move implements Serializable {
-    private static final long serialVersionUID = 1L;
+public final class Move {
     
     private final Position from;
     private final Position to;
@@ -16,16 +14,6 @@ public class Move implements Serializable {
     private final ShogiPiece capturedPiece;
     private final boolean wasPromoted;
     private final boolean isDrop;
-    
-    // For regular moves
-    public Move(Position from, Position to, ShogiPiece movedPiece, ShogiPiece capturedPiece) {
-        this.from = from;
-        this.to = to;
-        this.movedPiece = movedPiece.copy();
-        this.capturedPiece = capturedPiece==null?null:capturedPiece.copy();
-        this.wasPromoted = false;
-        this.isDrop = false;
-    }
     
     // For promoted moves
     public Move(Position from, Position to, ShogiPiece movedPiece, ShogiPiece capturedPiece, boolean wasPromoted) {

@@ -13,13 +13,14 @@ public final class ShogiSession implements GameSession<SfenCodec.State, ShogiSes
     public enum Result { ACCEPTED, INVALID, EXPIRED, FINISHED }
     private final Board board;
     private final Player sente, gote;
-    private final GameTimer clock;
+    private final common.MoveClock<Color> clock;
     private final MoveHistory history=new MoveHistory();
     private final RepetitionTracker repetitions=new RepetitionTracker();
     private Color next=Color.BLACK;
     private SessionOutcome<Color> outcome;
     public ShogiSession() { this(new Board(),new Player("Sente",Color.BLACK),new Player("Gote",Color.WHITE),null); }
-    ShogiSession(Board board,Player sente,Player gote,GameTimer clock) {
+    public ShogiSession(common.MoveClock<Color> clock) { this(new Board(),new Player("Sente",Color.BLACK),new Player("Gote",Color.WHITE),clock); }
+    ShogiSession(Board board,Player sente,Player gote,common.MoveClock<Color> clock) {
         this.board=board; this.sente=sente; this.gote=gote; this.clock=clock;
         board.setupInitialPosition(); repetitions.record(board,sente,gote,next);
     }
@@ -34,13 +35,13 @@ public final class ShogiSession implements GameSession<SfenCodec.State, ShogiSes
     private Player player(Color c) { return c==Color.BLACK?sente:gote; }
     public synchronized void startClock() { if (clock!=null && outcome==null) clock.start(next); }
     public synchronized boolean expireIfNeeded() {
-        if (outcome==null && clock!=null && clock.hasTimeExpired(next)) finish(other(next),Reason.TIMEOUT);
+        if (outcome==null && clock!=null && clock.expired(next)) finish(other(next),Reason.TIMEOUT);
         return outcome!=null && outcome.reason()==Reason.TIMEOUT;
     }
     public synchronized void finish(Color winner,Reason reason) {
         if (outcome!=null) return;
         outcome=new SessionOutcome<>(winner,reason);
-        if (clock!=null) clock.stop();
+        if (clock!=null) clock.endClock();
     }
     @Override public synchronized Result submit(Action action) {
         if (isFinished()) return Result.FINISHED;

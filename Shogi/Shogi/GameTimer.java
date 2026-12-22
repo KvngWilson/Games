@@ -7,7 +7,7 @@ import java.util.Date;
  * Manages game timing for both players in Shogi.
  * Supports byoyomi (countdown) time control.
  */
-public class GameTimer implements Serializable {
+public class GameTimer implements Serializable, common.MoveClock<Color> {
     private static final long serialVersionUID = 1L;
     
     private long senteTimeRemaining; // milliseconds
@@ -61,6 +61,8 @@ public class GameTimer implements Serializable {
      * Stop the current timer
      */
     public void stop() { finish(); }
+
+    @Override public void endClock() { stop(); }
 
     public boolean completeMove(Color player) {
         return isRunning && activePlayer == player && finish();

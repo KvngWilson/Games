@@ -12,10 +12,11 @@ public final class ChessSession implements GameSession<Board, ChessSession.Actio
     private final Board board;
     private final MoveHistory history = new MoveHistory();
     private final DrawChecker draws = new DrawChecker(history);
-    private final GameTimer clock;
+    private final common.MoveClock<Color> clock;
     private SessionOutcome<Color> outcome;
     public ChessSession() { this(new Board(), null); }
-    ChessSession(Board board, GameTimer clock) {
+    public ChessSession(common.MoveClock<Color> clock) { this(new Board(),clock); }
+    ChessSession(Board board, common.MoveClock<Color> clock) {
         this.board=board; this.clock=clock;
         draws.recordInitialPosition(board.getRepetitionKey());
     }
@@ -29,13 +30,13 @@ public final class ChessSession implements GameSession<Board, ChessSession.Actio
     private static Color other(Color c) { return c==Color.WHITE?Color.BLACK:Color.WHITE; }
     public synchronized void startClock() { if (clock!=null && outcome==null) clock.start(nextPlayer()); }
     public synchronized boolean expireIfNeeded() {
-        if (outcome==null && clock!=null && clock.isTimeExpired(nextPlayer())) finish(other(nextPlayer()),Reason.TIMEOUT);
+        if (outcome==null && clock!=null && clock.expired(nextPlayer())) finish(other(nextPlayer()),Reason.TIMEOUT);
         return outcome!=null && outcome.reason()==Reason.TIMEOUT;
     }
     public synchronized void finish(Color winner, Reason reason) {
         if (outcome!=null) return;
         outcome=new SessionOutcome<>(winner,reason);
-        if (clock!=null) clock.pause();
+        if (clock!=null) clock.endClock();
     }
     @Override public synchronized Result submit(Action action) {
         if (isFinished()) return Result.FINISHED;

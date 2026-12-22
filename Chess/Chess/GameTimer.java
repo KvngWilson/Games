@@ -3,7 +3,7 @@ package Chess;
 /**
  * Manages chess game timers for both players in timed games
  */
-public class GameTimer {
+public class GameTimer implements common.MoveClock<Color> {
     private long whiteTimeMs;
     private long blackTimeMs;
     private long whiteElapsedMs;
@@ -76,6 +76,8 @@ public class GameTimer {
     }
 
     /** Complete a legal move using one clock sample; no increment on expiry. */
+    @Override public void endClock() { pause(); }
+
     public boolean completeMove(Color player) {
         return isRunning && currentPlayer == player && stop(true);
     }

@@ -29,6 +29,7 @@ public class ChessGame {
     private GameAnalysis gameAnalysis;
     private OpeningBook openingBook;
     private RatingSystem ratingSystem;
+    private final common.GameResultRecorder resultRecorder=new common.GameResultRecorder();
     private PlayerProfile whiteProfile;
     private PlayerProfile blackProfile;
     private boolean enableEngine;
@@ -121,7 +122,7 @@ public class ChessGame {
                     board.printBoard();
                     Color winner = currentPlayer.getColor() == Color.WHITE ? Color.BLACK : Color.WHITE;
                     System.out.println(currentPlayer.getColor() + " ran out of time! " + winner + " wins!");
-                    gameOver = true;
+                    timeout();
                     break;
                 }
             }
@@ -169,19 +170,20 @@ public class ChessGame {
                 }
                 System.out.println(currentPlayer.getColor() + " resigns! " + 
                                  (currentPlayer.getColor() == Color.WHITE ? Color.BLACK : Color.WHITE) + " wins!");
+                session.finish(currentPlayer.getColor()==Color.WHITE?Color.BLACK:Color.WHITE,common.SessionOutcome.Reason.RESIGNATION);
                 gameOver = true;
                 break;
             }
 
             if (input.equalsIgnoreCase("draw")) {
                 if (drawChecker.isDrawByRule()) {
-                    System.out.println("Draw claimed."); gameOver = true; break;
+                    System.out.println("Draw claimed."); session.finish(null,common.SessionOutcome.Reason.CLAIM); gameOver = true; break;
                 }
                 if (computerOpponent) { System.out.println("Computer draw agreement unavailable."); continue; }
                 System.out.print("Opponent accepts draw? (y/n): ");
                 if (scanner.hasNextLine() && scanner.nextLine().trim().equalsIgnoreCase("y")) {
                     if (gameTimer != null && gameTimer.isTimeExpired(currentPlayer.getColor())) timeout();
-                    else { System.out.println("Draw agreed."); gameOver = true; }
+                    else { System.out.println("Draw agreed."); session.finish(null,common.SessionOutcome.Reason.AGREEMENT); gameOver = true; }
                     break;
                 }
                 continue;
@@ -224,6 +226,7 @@ public class ChessGame {
         }
 
         if (gameTimer != null) gameTimer.pause();
+        if (!computerOpponent) resultRecorder.record(session.outcome(),Color.WHITE,ratingSystem,whiteProfile,blackProfile);
     }
 
     private boolean makeMove(Position from, Position to) {

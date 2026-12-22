@@ -62,6 +62,7 @@ public class ChessGUI extends JFrame {
     private OpeningBook openingBook;
     private GameAnalysis gameAnalysis;
     private RatingSystem ratingSystem;
+    private final common.GameResultRecorder resultRecorder=new common.GameResultRecorder();
     
     private PlayerProfile whiteProfile;
     private PlayerProfile blackProfile;
@@ -307,9 +308,7 @@ public class ChessGUI extends JFrame {
         if (makeMove(from,pos)) {
             currentPlayer = session.nextPlayer()==Color.WHITE ? whitePlayer : blackPlayer;
             if (session.isFinished()) {
-                gameOver=true;
-                timerUpdateThread.stop();
-                setStatus("Game ended: "+session.outcome());
+                publishResult();
             } else setStatus(currentPlayer.getColor()+"'s turn");
         } else if (!gameOver) {
             setStatus("Invalid move.");
@@ -365,101 +364,41 @@ public class ChessGUI extends JFrame {
         statusLabel.setText(message);
     }
     
+    private void publishResult() {
+        if (!session.isFinished()) return;
+        gameOver=true;
+        if (timerUpdateThread!=null) timerUpdateThread.stop();
+        setStatus("Game ended: "+session.outcome());
+        resultRecorder.record(session.outcome(),Color.WHITE,ratingSystem,whiteProfile,blackProfile);
+        refreshDisplay();
+    }
+
     private void handleResign() {
-        if (gameOver) {
-            JOptionPane.showMessageDialog(this, "Game is already over.", "Game Over", JOptionPane.INFORMATION_MESSAGE);
-            return;
-        }
-        
-        int confirm = JOptionPane.showConfirmDialog(
-            this,
-            currentPlayer.getColor() + " - Are you sure you want to resign?",
-            "Resign Game",
-            JOptionPane.YES_NO_OPTION,
-            JOptionPane.WARNING_MESSAGE
-        );
-        
-        if (!gameOver && confirm == JOptionPane.YES_OPTION) {
-            gameTimer.pause();
-            Color winner = (currentPlayer.getColor() == Color.WHITE) ? Color.BLACK : Color.WHITE;
-            setStatus(currentPlayer.getColor() + " resigned. " + winner + " wins!");
-            gameOver = true;
-            
-            // Update ratings if available
-            if (ratingSystem != null) {
-                RatingSystem.GameResult result = (currentPlayer.getColor() == Color.WHITE) 
-                    ? RatingSystem.GameResult.BLACK_WIN 
-                    : RatingSystem.GameResult.WHITE_WIN;
-                ratingSystem.recordGameResult(
-                    whiteProfile.getPlayerName(), 
-                    blackProfile.getPlayerName(), 
-                    result
-                );
-                
-                // Update profiles
-                whiteProfile.setEloRating(ratingSystem.getPlayerRating(whiteProfile.getPlayerName()));
-                blackProfile.setEloRating(ratingSystem.getPlayerRating(blackProfile.getPlayerName()));
-                
-                if (result == RatingSystem.GameResult.WHITE_WIN) {
-                    whiteProfile.recordGameResult(PlayerProfile.GameOutcome.WIN);
-                    blackProfile.recordGameResult(PlayerProfile.GameOutcome.LOSS);
-                } else {
-                    whiteProfile.recordGameResult(PlayerProfile.GameOutcome.LOSS);
-                    blackProfile.recordGameResult(PlayerProfile.GameOutcome.WIN);
-                }
-                
-                refreshDisplay();
-            }
+        if (gameOver) return;
+        Color actor=currentPlayer.getColor();
+        int confirm=JOptionPane.showConfirmDialog(this, actor+" resigns?", "Resign", JOptionPane.YES_NO_OPTION);
+        if (gameOver || actor!=currentPlayer.getColor()) return;
+        if (session.expireIfNeeded()) { publishResult(); return; }
+        if (confirm==JOptionPane.YES_OPTION) {
+            session.finish(actor==Color.WHITE?Color.BLACK:Color.WHITE,common.SessionOutcome.Reason.RESIGNATION);
+            publishResult();
         }
     }
-    
+
     private void handleOfferDraw() {
-        if (gameOver) {
-            JOptionPane.showMessageDialog(this, "Game is already over.", "Game Over", JOptionPane.INFORMATION_MESSAGE);
-            return;
-        }
-        
-        Color opponent = (currentPlayer.getColor() == Color.WHITE) ? Color.BLACK : Color.WHITE;
-        
-        int response = drawChecker.isDrawByRule() ? JOptionPane.YES_OPTION : JOptionPane.showConfirmDialog(
-            this,
-            currentPlayer.getColor() + " offers a draw. Does " + opponent + " accept?",
-            "Draw Offer",
-            JOptionPane.YES_NO_OPTION,
-            JOptionPane.QUESTION_MESSAGE
-        );
-        
-        if (!gameOver && response == JOptionPane.YES_OPTION) {
-            gameTimer.pause();
-            setStatus("Draw agreed by both players.");
-            gameOver = true;
-            
-            // Update ratings if available
-            if (ratingSystem != null) {
-                ratingSystem.recordGameResult(
-                    whiteProfile.getPlayerName(), 
-                    blackProfile.getPlayerName(), 
-                    RatingSystem.GameResult.DRAW
-                );
-                
-                // Update profiles
-                whiteProfile.setEloRating(ratingSystem.getPlayerRating(whiteProfile.getPlayerName()));
-                blackProfile.setEloRating(ratingSystem.getPlayerRating(blackProfile.getPlayerName()));
-                whiteProfile.recordGameResult(PlayerProfile.GameOutcome.DRAW);
-                blackProfile.recordGameResult(PlayerProfile.GameOutcome.DRAW);
-                
-                refreshDisplay();
-            }
-        } else {
-            JOptionPane.showMessageDialog(
-                this, 
-                opponent + " declined the draw offer.", 
-                "Draw Declined", 
-                JOptionPane.INFORMATION_MESSAGE
-            );
+        if (gameOver) return;
+        Color actor=currentPlayer.getColor();
+        boolean claim=drawChecker.isDrawByRule();
+        int response=claim ? JOptionPane.YES_OPTION : JOptionPane.showConfirmDialog(this,
+            actor+" offers a draw. Does the opponent accept?", "Draw", JOptionPane.YES_NO_OPTION);
+        if (gameOver || actor!=currentPlayer.getColor()) return;
+        if (session.expireIfNeeded()) { publishResult(); return; }
+        if (response==JOptionPane.YES_OPTION) {
+            session.finish(null,claim?common.SessionOutcome.Reason.CLAIM:common.SessionOutcome.Reason.AGREEMENT);
+            publishResult();
         }
     }
-    
+
     private void requestEvaluation(String fen) {
         if (closing || engine == null || !engine.isEngineReady()) return;
         pendingFen = fen;
@@ -542,7 +481,7 @@ public class ChessGUI extends JFrame {
         if (gameOver) return false; // modal promotion dialog can dispatch timer events
         var result=session.submit(new ChessSession.Action(currentPlayer.getColor(),from,to,promotion));
         if (result==ChessSession.Result.EXPIRED) {
-            gameOver=true; timerUpdateThread.stop(); setStatus("Game ended: "+session.outcome());
+            publishResult();
         }
         return result==ChessSession.Result.ACCEPTED;
     }
@@ -580,21 +519,7 @@ public class ChessGUI extends JFrame {
             if (!gameOver) {
                 updateTimerDisplay();
                 
-                // Check for timeout
-                long whiteTime = gameTimer.getRemainingTime(Color.WHITE);
-                long blackTime = gameTimer.getRemainingTime(Color.BLACK);
-                
-                if (whiteTime <= 0) {
-                    gameOver = true;
-                    gameTimer.pause();
-                    setStatus("White ran out of time! Black wins!");
-                    timerUpdateThread.stop();
-                } else if (blackTime <= 0) {
-                    gameOver = true;
-                    gameTimer.pause();
-                    setStatus("Black ran out of time! White wins!");
-                    timerUpdateThread.stop();
-                }
+                if (session.expireIfNeeded()) publishResult();
             }
         });
         timerUpdateThread.start();

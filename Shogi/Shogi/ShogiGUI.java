@@ -38,6 +38,7 @@ public class ShogiGUI extends JFrame {
     private MoveHistory moveHistory;
     private GameTimer gameTimer;
     private RatingSystem ratingSystem;
+    private final common.GameResultRecorder resultRecorder=new common.GameResultRecorder();
     private PlayerProfile senteProfile;
     private PlayerProfile goteProfile;
     private Timer timerUpdateThread;
@@ -240,21 +241,7 @@ public class ShogiGUI extends JFrame {
             if (!gameOver) {
                 updateTimerDisplay();
                 
-                // Check for timeout
-                long senteTime = gameTimer.getRemainingTime(Color.BLACK);
-                long goteTime = gameTimer.getRemainingTime(Color.WHITE);
-                
-                if (senteTime <= 0) {
-                    gameOver = true;
-                    gameTimer.stop();
-                    setStatus("Sente ran out of time! Gote wins!");
-                    timerUpdateThread.stop();
-                } else if (goteTime <= 0) {
-                    gameOver = true;
-                    gameTimer.stop();
-                    setStatus("Gote ran out of time! Sente wins!");
-                    timerUpdateThread.stop();
-                }
+                if (session.expireIfNeeded()) publishResult();
             }
         });
         timerUpdateThread.start();
@@ -290,95 +277,41 @@ public class ShogiGUI extends JFrame {
         statusLabel.setText(message);
     }
     
+    private void publishResult() {
+        if (!session.isFinished()) return;
+        gameOver=true;
+        if (timerUpdateThread!=null) timerUpdateThread.stop();
+        setStatus("Game ended: "+session.outcome());
+        resultRecorder.record(session.outcome(),Color.WHITE,ratingSystem,goteProfile,senteProfile);
+        refreshDisplay();
+    }
+
     private void handleResign() {
-        if (gameOver) {
-            JOptionPane.showMessageDialog(this, "Game is already over.", "Game Over", JOptionPane.INFORMATION_MESSAGE);
-            return;
-        }
-        
-        int confirm = JOptionPane.showConfirmDialog(
-            this,
-            currentPlayer.getName() + " - Are you sure you want to resign?",
-            "Resign Game",
-            JOptionPane.YES_NO_OPTION,
-            JOptionPane.WARNING_MESSAGE
-        );
-        
-        if (confirm == JOptionPane.YES_OPTION) {
-            Player winner = (currentPlayer == sente) ? gote : sente;
-            setStatus(currentPlayer.getName() + " resigned. " + winner.getName() + " wins!");
-            gameOver = true;
-            timerUpdateThread.stop();
-            
-            // Update ratings
-            RatingSystem.GameResult result = (currentPlayer == sente) 
-                ? RatingSystem.GameResult.BLACK_WIN 
-                : RatingSystem.GameResult.WHITE_WIN;
-            ratingSystem.recordGameResult(
-                senteProfile.getPlayerName(), 
-                goteProfile.getPlayerName(), 
-                result
-            );
-            
-            // Update profiles
-            senteProfile.setEloRating(ratingSystem.getPlayerRating(senteProfile.getPlayerName()));
-            goteProfile.setEloRating(ratingSystem.getPlayerRating(goteProfile.getPlayerName()));
-            
-            if (result == RatingSystem.GameResult.WHITE_WIN) {
-                senteProfile.recordGameResult(PlayerProfile.GameOutcome.LOSS);
-                goteProfile.recordGameResult(PlayerProfile.GameOutcome.WIN);
-            } else {
-                senteProfile.recordGameResult(PlayerProfile.GameOutcome.WIN);
-                goteProfile.recordGameResult(PlayerProfile.GameOutcome.LOSS);
-            }
-            
-            refreshDisplay();
+        if (gameOver) return;
+        Color actor=currentPlayer.getColor();
+        int confirm=JOptionPane.showConfirmDialog(this, actor+" resigns?", "Resign", JOptionPane.YES_NO_OPTION);
+        if (gameOver || actor!=currentPlayer.getColor()) return;
+        if (session.expireIfNeeded()) { publishResult(); return; }
+        if (confirm==JOptionPane.YES_OPTION) {
+            session.finish(actor==Color.WHITE?Color.BLACK:Color.WHITE,common.SessionOutcome.Reason.RESIGNATION);
+            publishResult();
         }
     }
-    
+
     private void handleOfferDraw() {
-        if (gameOver) {
-            JOptionPane.showMessageDialog(this, "Game is already over.", "Game Over", JOptionPane.INFORMATION_MESSAGE);
-            return;
-        }
-        
-        Player opponent = (currentPlayer == sente) ? gote : sente;
-        
-        int response = JOptionPane.showConfirmDialog(
-            this,
-            currentPlayer.getName() + " offers a draw. Does " + opponent.getName() + " accept?",
-            "Draw Offer",
-            JOptionPane.YES_NO_OPTION,
-            JOptionPane.QUESTION_MESSAGE
-        );
-        
-        if (response == JOptionPane.YES_OPTION) {
-            setStatus("Draw agreed by both players.");
-            gameOver = true;
-            timerUpdateThread.stop();
-            
-            ratingSystem.recordGameResult(
-                senteProfile.getPlayerName(), 
-                goteProfile.getPlayerName(), 
-                RatingSystem.GameResult.DRAW
-            );
-            
-            senteProfile.setEloRating(ratingSystem.getPlayerRating(senteProfile.getPlayerName()));
-            goteProfile.setEloRating(ratingSystem.getPlayerRating(goteProfile.getPlayerName()));
-            senteProfile.recordGameResult(PlayerProfile.GameOutcome.DRAW);
-            goteProfile.recordGameResult(PlayerProfile.GameOutcome.DRAW);
-            
-            refreshDisplay();
-        } else {
-            JOptionPane.showMessageDialog(
-                this, 
-                opponent.getName() + " declined the draw offer.", 
-                "Draw Declined", 
-                JOptionPane.INFORMATION_MESSAGE
-            );
+        if (gameOver) return;
+        Color actor=currentPlayer.getColor();
+        boolean claim=false;
+        int response=claim ? JOptionPane.YES_OPTION : JOptionPane.showConfirmDialog(this,
+            actor+" offers a draw. Does the opponent accept?", "Draw", JOptionPane.YES_NO_OPTION);
+        if (gameOver || actor!=currentPlayer.getColor()) return;
+        if (session.expireIfNeeded()) { publishResult(); return; }
+        if (response==JOptionPane.YES_OPTION) {
+            session.finish(null,claim?common.SessionOutcome.Reason.CLAIM:common.SessionOutcome.Reason.AGREEMENT);
+            publishResult();
         }
     }
-    
+
     private void refreshDisplay() {
         // Update ratings
         senteRatingLabel.setText(senteProfile.getPlayerName() + ": " + senteProfile.getEloRating());
@@ -669,7 +602,7 @@ public class ShogiGUI extends JFrame {
     private void finishTurn() {
         currentPlayer = session.nextPlayer()==Color.BLACK ? sente : gote;
         if (session.isFinished()) {
-            gameOver=true; timerUpdateThread.stop(); setStatus("Game ended: "+session.outcome());
+            publishResult();
         } else setStatus(currentPlayer.getColor()+"'s turn");
         refreshDisplay();
     }

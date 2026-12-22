@@ -12,7 +12,7 @@ public class ChessEngine {
     private int skillLevel; // 0-20 (default 20 = maximum strength)
     private int searchDepth; // How deep to analyze (default 20)
     private long timePerMove; // Milliseconds per move (default 5000)
-    private boolean isReady;
+    private volatile boolean isReady;
     
     private static final String STOCKFISH_PATH = "stockfish"; // Assumes stockfish in PATH
     
@@ -164,7 +164,7 @@ public class ChessEngine {
         sendCommand("go depth " + searchDepth);
         
         // Parse response for score
-        int score = 0;
+        Integer score = null;
         String line;
         while ((line = transport.readLine()) != null) {
             if (line.contains("score cp")) {
@@ -176,11 +176,17 @@ public class ChessEngine {
                         break;
                     }
                 }
+            } else if (line.contains("score mate")) {
+                String[] parts = line.split(" ");
+                for (int i=0;i<parts.length-1;i++) if (parts[i].equals("mate")) {
+                    int mate = Integer.parseInt(parts[i+1]);
+                    score = mate > 0 ? 100_000 : -100_000;
+                }
             } else if (line.startsWith("bestmove")) {
                 break;
             }
         }
-        
+        if (score == null) throw new IOException("Engine returned no evaluation score");
         return score;
     }
     

@@ -44,6 +44,7 @@ public class ShogiGUI extends JFrame {
     private ShogiEngine engine;
     private ShogiAnalysis analysis;
     private boolean engineAvailable;
+    private boolean closing;
     private SwingWorker<ShogiAnalysis.PositionAnalysis,Void> evaluationWorker;
     private String pendingSfen;
     
@@ -70,14 +71,6 @@ public class ShogiGUI extends JFrame {
         senteProfile = new PlayerProfile(sente.getName());
         goteProfile = new PlayerProfile(gote.getName());
 
-        try {
-            engine = new ShogiEngine();
-            analysis = new ShogiAnalysis(engine, moveHistory);
-            engineAvailable = engine.isInitialized();
-        } catch (Exception e) {
-            engineAvailable = false;
-        }
-        
         board.setupInitialPosition();
         repetitions.record(board, sente, gote, Color.BLACK);
 
@@ -174,10 +167,10 @@ public class ShogiGUI extends JFrame {
         addWindowListener(new java.awt.event.WindowAdapter() {
             @Override
             public void windowClosing(java.awt.event.WindowEvent e) {
+                closing = true;
+                if (timerUpdateThread != null) timerUpdateThread.stop();
                 if (evaluationWorker != null) evaluationWorker.cancel(true);
-                if (engineAvailable && engine != null) {
-                    engine.shutdown();
-                }
+                if (engine != null) java.util.concurrent.CompletableFuture.runAsync(engine::shutdown);
             }
         });
         
@@ -186,6 +179,25 @@ public class ShogiGUI extends JFrame {
         
         // Update initial display
         refreshDisplay();
+        initializeEngineAsync();
+    }
+
+    private void initializeEngineAsync() {
+        engineStatusLabel.setText("Engine: starting...");
+        new SwingWorker<ShogiEngine,Void>() {
+            @Override protected ShogiEngine doInBackground() throws Exception { return new ShogiEngine(); }
+            @Override protected void done() {
+                try {
+                    ShogiEngine ready = get();
+                    if (closing) { java.util.concurrent.CompletableFuture.runAsync(ready::shutdown); return; }
+                    engine = ready;
+                    engineAvailable = engine.isInitialized();
+                    analysis = new ShogiAnalysis(engine, moveHistory);
+                    refreshDisplay();
+                    engineStatusLabel.setText(engineAvailable ? "Engine: Ready" : "Engine: Disabled");
+                } catch (Exception ex) { engineStatusLabel.setText("Engine: Disabled"); }
+            }
+        }.execute();
     }
     
     private JPanel createTopPanel() {
@@ -397,6 +409,7 @@ public class ShogiGUI extends JFrame {
     }
 
     private void requestEvaluation(String sfen) {
+        if (closing || !engineAvailable) return;
         pendingSfen = sfen;
         if (evaluationWorker != null) return;
         final String requested = pendingSfen;
@@ -409,7 +422,7 @@ public class ShogiGUI extends JFrame {
                 catch (Exception ex) { engineEvalLabel.setText("Eval: error"); }
                 finally {
                     evaluationWorker = null;
-                    if (pendingSfen != null && engine.isInitialized()) requestEvaluation(pendingSfen);
+                    if (!closing && pendingSfen != null && engine.isInitialized()) requestEvaluation(pendingSfen);
                 }
             }
         };

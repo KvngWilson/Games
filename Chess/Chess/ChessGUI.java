@@ -54,7 +54,9 @@ public class ChessGUI extends JFrame {
     private GameTimer gameTimer;
     private DrawChecker drawChecker;
     private ChessEngine engine;
-    private javax.swing.SwingWorker<Integer,Void> evaluationWorker;
+    private javax.swing.SwingWorker<Evaluation,Void> evaluationWorker;
+    private boolean closing;
+    private record Evaluation(int score, GameAnalysis.GameAnalysisResult summary) {}
     private String pendingFen;
     private OpeningBook openingBook;
     private GameAnalysis gameAnalysis;
@@ -86,8 +88,10 @@ public class ChessGUI extends JFrame {
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         addWindowListener(new java.awt.event.WindowAdapter() {
             @Override public void windowClosing(java.awt.event.WindowEvent event) {
+                closing = true;
+                if (timerUpdateThread != null) timerUpdateThread.stop();
                 if (evaluationWorker != null) evaluationWorker.cancel(true);
-                if (engine != null) engine.shutdown();
+                if (engine != null) java.util.concurrent.CompletableFuture.runAsync(engine::shutdown);
             }
         });
         setLayout(new BorderLayout(10, 10));
@@ -104,18 +108,6 @@ public class ChessGUI extends JFrame {
         String bName = (blackName != null) ? blackName : "Black";
         whiteProfile = new PlayerProfile(wName);
         blackProfile = new PlayerProfile(bName);
-        
-        // Initialize engine if requested
-        if (useEngine) {
-            try {
-                engine = new ChessEngine();
-                openingBook = new OpeningBook("./database");
-                openingBook.loadOpeningBook();
-                gameAnalysis = new GameAnalysis(engine, moveHistory);
-            } catch (Exception e) {
-                System.err.println("Engine initialization failed: " + e.getMessage());
-            }
-        }
         
         // Load piece images
         loadPieceImages();
@@ -194,8 +186,33 @@ public class ChessGUI extends JFrame {
         setLocationRelativeTo(null);
         refreshBoard();
         refreshDisplay();
+        if (useEngine) initializeEngineAsync();
     }
-    
+
+    private void initializeEngineAsync() {
+        engineEvalLabel.setText("Engine: starting...");
+        record Ready(ChessEngine engine, OpeningBook book) {}
+        new javax.swing.SwingWorker<Ready, Void>() {
+            @Override protected Ready doInBackground() throws Exception {
+                ChessEngine e = new ChessEngine();
+                try {
+                    OpeningBook book = new OpeningBook("./database");
+                    book.loadOpeningBook();
+                    return new Ready(e, book);
+                } catch (Exception ex) { e.shutdown(); throw ex; }
+            }
+            @Override protected void done() {
+                try {
+                    Ready ready = get();
+                    if (closing) { java.util.concurrent.CompletableFuture.runAsync(ready.engine()::shutdown); return; }
+                    engine = ready.engine(); openingBook = ready.book();
+                    gameAnalysis = new GameAnalysis(engine, moveHistory);
+                    refreshDisplay();
+                } catch (Exception ex) { engineEvalLabel.setText("Engine unavailable"); }
+            }
+        }.execute();
+    }
+
     private JPanel createTopPanel() {
         JPanel topPanel = new JPanel(new BorderLayout(20, 0));
         
@@ -471,21 +488,31 @@ public class ChessGUI extends JFrame {
     }
     
     private void requestEvaluation(String fen) {
+        if (closing || engine == null || !engine.isEngineReady()) return;
         pendingFen = fen;
         if (evaluationWorker != null) return;
         final String requested = pendingFen;
+        final java.util.List<Move> moves = moveHistory.getAllMoves();
         pendingFen = null;
         engineEvalLabel.setText("Engine: analyzing...");
         evaluationWorker = new javax.swing.SwingWorker<>() {
-            @Override protected Integer doInBackground() throws Exception { return engine.evaluatePosition(requested); }
+            @Override protected Evaluation doInBackground() throws Exception {
+                int score = GameAnalysis.scoreForWhite(engine.evaluatePosition(requested), requested);
+                return new Evaluation(score, gameAnalysis.analyzeGame(moves));
+            }
             @Override protected void done() {
                 try {
-                    int score = get();
-                    if (requested.equals(board.getFEN())) engineEvalLabel.setText("Engine: " + (score >= 0 ? "+" : "") + score / 100.0);
+                    Evaluation result = get();
+                    if (!closing && requested.equals(board.getFEN())) {
+                        int score = result.score();
+                        engineEvalLabel.setText("Engine (White): " + (Math.abs(score) >= 100000 ? (score > 0 ? "Mate +" : "Mate -") : (score >= 0 ? "+" : "") + score / 100.0));
+                        var summary = result.summary();
+                        analysisArea.setText(summary.toString() + "\nAnalyzed: " + summary.moveAnalyses.size() + "/" + summary.totalMoves);
+                    }
                 } catch (Exception ex) { engineEvalLabel.setText("Engine: error"); }
                 finally {
                     evaluationWorker = null;
-                    if (pendingFen != null && engine.isEngineReady()) requestEvaluation(pendingFen);
+                    if (!closing && pendingFen != null && engine.isEngineReady()) requestEvaluation(pendingFen);
                 }
             }
         };
@@ -524,40 +551,7 @@ public class ChessGUI extends JFrame {
         // Update timers
         updateTimerDisplay();
         
-        // Update game analysis (allow after game ends)
-        if (gameAnalysis != null && moveHistory.getTotalMoves() > 0) {
-            try {
-                GameAnalysis.GameAnalysisResult analysis = gameAnalysis.analyzeGame(board);
-                String analysisText = String.format(
-                    "Game Analysis\n" +
-                    "─────────────────\n" +
-                    "Total Moves: %d\n" +
-                    "Blunders: %d\n" +
-                    "Mistakes: %d\n" +
-                    "Good Moves: %d\n" +
-                    "Excellent: %d\n" +
-                    "Avg Score: %.1f",
-                    analysis.totalMoves,
-                    analysis.blunderCount,
-                    analysis.mistakeCount,
-                    analysis.goodMoveCount,
-                    analysis.excellentMoveCount,
-                    analysis.averageScore
-                );
-                
-                if (gameOver) {
-                    analysisText += "\n\n[Game Ended]\nFinal Analysis Complete";
-                }
-                
-                analysisArea.setText(analysisText);
-            } catch (Exception e) {
-                analysisArea.setText("Analysis pending...");
-            }
-        } else if (gameAnalysis != null) {
-            analysisArea.setText("[Make moves to see analysis]");
-        } else {
-            analysisArea.setText("[Analysis requires engine]\nLaunch with: java Chess.ChessGUI \"Name1\" \"Name2\" true");
-        }
+        if (gameAnalysis == null) analysisArea.setText("Analysis requires an available engine.");
     }
 
     private boolean makeMove(Position from, Position to) {

@@ -9,7 +9,8 @@ import java.util.*;
 public class GameAnalysis {
     private ChessEngine engine;
     private List<MoveAnalysis> moveAnalyses;
-    private Board initialBoard;
+    private final List<Move> cachedMoves = new ArrayList<>();
+    private Board cachedBoard = new Board();
     private MoveHistory moveHistory;
     
     /**
@@ -30,10 +31,10 @@ public class GameAnalysis {
             String fenAfter = boardAfterMove.getFEN();
             
             // Get engine evaluation before move
-            int scoreBefore = engine.evaluatePosition(fenBefore);
+            int scoreBefore = scoreForWhite(engine.evaluatePosition(fenBefore), fenBefore);
             
             // Get engine evaluation after move
-            int scoreAfter = engine.evaluatePosition(fenAfter);
+            int scoreAfter = scoreForWhite(engine.evaluatePosition(fenAfter), fenAfter);
             
             // Determine if move was good/bad
             boolean isForWhite = move.getMovedPiece().getColor() == Color.WHITE;
@@ -58,7 +59,6 @@ public class GameAnalysis {
             moveAnalysis.isGoodMove = scoreChange > 50;
             moveAnalysis.isExcellentMove = scoreChange > 200;
             
-            moveAnalyses.add(moveAnalysis);
             return moveAnalysis;
             
         } catch (IOException e) {
@@ -70,33 +70,34 @@ public class GameAnalysis {
     /**
      * Analyze entire game
      */
+    public static int scoreForWhite(int score, String fen) {
+        return fen.split("\\s+")[1].equals("b") ? -score : score;
+    }
+
     public GameAnalysisResult analyzeGame(Board board) {
+        return analyzeGame(moveHistory.getAllMoves());
+    }
+
+    /** Called by one worker; an unchanged history prefix is never searched again. */
+    public synchronized GameAnalysisResult analyzeGame(List<Move> moves) {
         GameAnalysisResult result = new GameAnalysisResult();
-        result.totalMoves = moveHistory.getTotalMoves();
-        result.moveAnalyses = new ArrayList<>();
-        
-        try {
-            Board currentBoard = new Board(); // Reset to initial position
-            
-            for (Move move : moveHistory.getAllMoves()) {
-                Board nextBoard = currentBoard.clone();
-                nextBoard.movePiece(move.getFrom(), move.getTo());
-                
-                MoveAnalysis analysis = analyzeMove(move, currentBoard, nextBoard);
-                if (analysis != null) {
-                    result.moveAnalyses.add(analysis);
-                }
-                
-                currentBoard = nextBoard;
-            }
-            
-            // Calculate statistics
-            result.calculateStatistics();
-            
-        } catch (Exception e) {
-            System.err.println("Error analyzing game: " + e.getMessage());
+        result.totalMoves = moves.size();
+        if (moves.size() < cachedMoves.size() || !moves.subList(0,cachedMoves.size()).equals(cachedMoves)) {
+            cachedMoves.clear(); moveAnalyses.clear(); cachedBoard = new Board();
         }
-        
+        for (int i=cachedMoves.size(); i<moves.size(); i++) {
+            if (Thread.currentThread().isInterrupted()) break;
+            Move move = moves.get(i);
+            Board next = cachedBoard.clone();
+            if (!next.movePiece(move.getFrom(), move.getTo())) break;
+            MoveAnalysis analysis = analyzeMove(move, cachedBoard, next);
+            if (analysis == null) break;
+            cachedMoves.add(move);
+            moveAnalyses.add(analysis);
+            cachedBoard = next;
+        }
+        result.moveAnalyses = new ArrayList<>(moveAnalyses);
+        result.calculateStatistics();
         return result;
     }
     
@@ -122,7 +123,7 @@ public class GameAnalysis {
             analysis.bestMove = engine.getBestMove(fen);
             
             // Get score
-            analysis.scoreCP = engine.evaluatePosition(fen);
+            analysis.scoreCP = scoreForWhite(engine.evaluatePosition(fen), fen);
             
             // Determine position type
             if (Math.abs(analysis.scoreCP) > 500) {

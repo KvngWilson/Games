@@ -45,6 +45,7 @@ public class ShogiGame {
             displayGameState();
 
             System.out.print(currentPlayer.getName() + "'s turn: ");
+            if (!scanner.hasNextLine()) break;
             String input = scanner.nextLine().trim();
 
             if (input.equalsIgnoreCase("quit")) {
@@ -150,7 +151,7 @@ public class ShogiGame {
 
         // For optional promotion (entering or moving within promotion zone)
         System.out.print("Promote " + piece.getSymbol() + "? (y/n): ");
-        String response = scanner.nextLine().toLowerCase();
+        String response = scanner.hasNextLine() ? scanner.nextLine().toLowerCase() : "n";
         return response.equals("y") || response.equals("yes");
     }
 

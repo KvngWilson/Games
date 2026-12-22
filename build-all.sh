@@ -11,6 +11,7 @@ for game in Chess Shogi Go; do
     javac --release 21 -encoding UTF-8 -cp "$work" -d "$work" "${sources[@]}"
     echo "Compiled $game"
 done
+javac --release 21 -encoding UTF-8 -cp "$work" -d "$work" launcher/GamesLauncher.java
 # Only replace the previous build after every compilation succeeds.
 rm -rf -- bin
 mv -- "$work" bin

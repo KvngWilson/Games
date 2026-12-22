@@ -33,6 +33,8 @@ public class ChessGame {
     private boolean enableEngine;
     private boolean enableAnalysis;
     private boolean useOpeningBook;
+    private boolean computerOpponent;
+    private Board.Promotion enginePromotion;
 
     public ChessGame() {
         this(false, 0);
@@ -81,7 +83,11 @@ public class ChessGame {
     }
 
     public void start() {
-        scanner = new Scanner(System.in);
+        start(new Scanner(System.in));
+    }
+
+    public void start(Scanner inputScanner) {
+        scanner = inputScanner;
 
         System.out.println("Welcome to Java Chess!");
         System.out.println("Enter moves in format: e2 e4");
@@ -123,7 +129,29 @@ public class ChessGame {
             System.out.println(drawChecker.getDrawStatus());
 
             System.out.print("Enter your move: ");
-            String input = scanner.nextLine().trim().toLowerCase();
+            String input;
+            enginePromotion = null;
+            if (computerOpponent && currentPlayer.getColor() == Color.BLACK) {
+                String best = getEngineMove();
+                if (best == null || !best.matches("[a-h][1-8][a-h][1-8][qrbn]?")) {
+                    System.out.println("Engine could not provide a move; game aborted.");
+                    break;
+                }
+                if (best.length() == 5) enginePromotion = switch (best.charAt(4)) {
+                    case 'r' -> Board.Promotion.ROOK; case 'b' -> Board.Promotion.BISHOP;
+                    case 'n' -> Board.Promotion.KNIGHT; default -> Board.Promotion.QUEEN;
+                };
+                input = best.substring(0,2) + " " + best.substring(2,4);
+                System.out.println(input);
+                if (!board.isLegalMove(new Position(input.substring(0,2)),new Position(input.substring(3,5)))
+                    || board.getPiece(new Position(input.substring(0,2))).getColor() != Color.BLACK) {
+                    System.out.println("Engine returned an illegal move; game aborted.");
+                    break;
+                }
+            } else {
+                if (!scanner.hasNextLine()) break;
+                input = scanner.nextLine().trim().toLowerCase(java.util.Locale.ROOT);
+            }
 
             if (input.equalsIgnoreCase("quit")) {
                 System.out.println("Game ended by player.");
@@ -158,7 +186,7 @@ public class ChessGame {
             }
 
             try {
-                String[] parts = input.split(" ");
+                String[] parts = input.split("\\s+");
                 if (parts.length != 2) {
                     System.out.println("Invalid format! Use: e2 e4");
                     continue;
@@ -205,7 +233,7 @@ public class ChessGame {
             }
         }
 
-        scanner.close();
+        if (gameTimer != null) gameTimer.pause();
     }
 
     private boolean makeMove(Position from, Position to) {
@@ -225,7 +253,7 @@ public class ChessGame {
         Piece capturedPiece = board.getCapturedPiece(from, to);
 
         if (!board.isLegalMove(from, to)) return false;
-        Board.Promotion promotion = piece instanceof Pawn pawn && pawn.shouldPromote(to) ? choosePromotion() : Board.Promotion.QUEEN;
+        Board.Promotion promotion = piece instanceof Pawn pawn && pawn.shouldPromote(to) ? (enginePromotion != null ? enginePromotion : choosePromotion()) : Board.Promotion.QUEEN;
         if (board.movePiece(from, to, promotion)) {
             // Create move record
             Move move = new Move(from, to, piece, capturedPiece);
@@ -245,6 +273,7 @@ public class ChessGame {
 
     private Board.Promotion choosePromotion() {
         System.out.print("Promote pawn to (Q/R/B/N): ");
+        if (!scanner.hasNextLine()) return Board.Promotion.QUEEN;
         return switch (scanner.nextLine().trim().toUpperCase(java.util.Locale.ROOT)) {
             case "R" -> Board.Promotion.ROOK; case "B" -> Board.Promotion.BISHOP;
             case "N" -> Board.Promotion.KNIGHT; default -> Board.Promotion.QUEEN;
@@ -438,8 +467,14 @@ public class ChessGame {
     }
 
     public static void main(String[] args) {
-        Scanner scanner = new Scanner(System.in);
-        
+        try (Scanner scanner = new Scanner(System.in)) {
+            configureAndRun(scanner);
+        } catch (java.util.NoSuchElementException e) {
+            System.out.println("Input ended.");
+        }
+    }
+
+    private static void configureAndRun(Scanner scanner) {
         System.out.println("╔════════════════════════════════════════╗");
         System.out.println("║          Java Chess Game v3.0          ║");
         System.out.println("║    With Engine Integration & Analysis   ║");
@@ -468,7 +503,7 @@ public class ChessGame {
             System.out.print("Enter time per player in minutes (default 3): ");
             try {
                 int minutes = Integer.parseInt(scanner.nextLine().trim());
-                timePerPlayerMs = minutes * 60 * 1000;
+                timePerPlayerMs = Math.max(1, minutes) * 60_000L;
             } catch (NumberFormatException e) {
                 timePerPlayerMs = 3 * 60 * 1000;
             }
@@ -510,15 +545,21 @@ public class ChessGame {
         
         game.setPlayerNames(whiteName, blackName);
         
-        scanner.close();
-        
         // Start game
-        if (gameMode == 3) {
-            System.out.println("\nAnalysis mode - load a game from move history");
-            // This would load a saved game for analysis
-        } else {
-            game.start();
-        }
+        try {
+            if (gameMode == 3) {
+                if (!game.enableEngine) { System.out.println("Analysis requires an available engine."); return; }
+                System.out.print("Enter FEN (blank for initial position): ");
+                String fen = scanner.nextLine().trim();
+                if (!fen.isEmpty()) game.board = Board.fromFEN(fen);
+                var analysis = game.analyzeCurrentPosition();
+                if (analysis != null) System.out.println("Evaluation: " + analysis.scoreCP + " Best move: " + analysis.bestMove);
+            } else {
+                if (gameMode == 2 && !game.enableEngine) { System.out.println("Computer opponent requires an available engine."); return; }
+                game.computerOpponent = gameMode == 2;
+                game.start(scanner);
+            }
+        } finally { game.shutdown(); }
         
         // Print final game information
         System.out.println("\n" + game.getGameInfo());

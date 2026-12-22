@@ -1,79 +1,18 @@
-#!/bin/bash
-
-set -e
-
-ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
-
-show_menu() {
-  echo "================================"
-  echo " Games Launcher"
-  echo "================================"
-  echo "1) Chess - Console"
-  echo "2) Chess - GUI"
-  echo "3) Shogi - Console"
-  echo "4) Shogi - GUI"
-  echo "5) Go - Console"
-  echo "6) Go - GUI"
-  echo "7) Run All GUIs"
-  echo "8) Exit"
-  echo "================================"
-}
-
-run_chess_console() {
-  cd "$ROOT_DIR/Chess"
-  javac Chess/*.java Chess/pieces/*.java
-  java Chess.ChessGame
-}
-
-run_chess_gui() {
-  cd "$ROOT_DIR/Chess"
-  javac Chess/*.java Chess/pieces/*.java
-  java Chess.ChessGUI &
-}
-
-run_shogi_console() {
-  cd "$ROOT_DIR/Shogi"
-  javac Shogi/*.java Shogi/pieces/*.java
-  java Shogi.ShogiGame
-}
-
-run_shogi_gui() {
-  cd "$ROOT_DIR/Shogi"
-  javac Shogi/*.java Shogi/pieces/*.java
-  java Shogi.ShogiGUI &
-}
-
-run_go_console() {
-  cd "$ROOT_DIR/Go"
-  javac Go/*.java
-  java Go.GoGame
-}
-
-run_go_gui() {
-  cd "$ROOT_DIR/Go"
-  javac Go/*.java
-  java Go.GoGUI &
-}
-
-run_all_guis() {
-  run_chess_gui
-  run_shogi_gui
-  run_go_gui
-}
-
-while true; do
-  show_menu
-  read -r -p "Select an option: " choice
-  case "$choice" in
-    1) run_chess_console ;;
-    2) run_chess_gui ;;
-    3) run_shogi_console ;;
-    4) run_shogi_gui ;;
-    5) run_go_console ;;
-    6) run_go_gui ;;
-    7) run_all_guis ;;
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+bash build-all.sh
+if (( $# )); then exec java -cp bin launcher.GamesLauncher "$@"; fi
+printf '%s\n' '1) Chess console' '2) Chess GUI' '3) Shogi console' '4) Shogi GUI' '5) Go console' '6) Go GUI' '7) Launch all GUIs' '8) Exit'
+read -r -p 'Select an option: ' choice || exit 0
+case "$choice" in
+    1) exec java -cp bin launcher.GamesLauncher chess --cli ;;
+    2) exec java -cp bin launcher.GamesLauncher chess ;;
+    3) exec java -cp bin launcher.GamesLauncher shogi --cli ;;
+    4) exec java -cp bin launcher.GamesLauncher shogi ;;
+    5) exec java -cp bin launcher.GamesLauncher go --cli ;;
+    6) exec java -cp bin launcher.GamesLauncher go ;;
+    7) for game in chess shogi go; do java -cp bin launcher.GamesLauncher "$game" & done; wait ;;
     8) exit 0 ;;
-    *) echo "Invalid option. Please try again." ;;
-  esac
-  echo ""
- done
+    *) echo 'Invalid option' >&2; exit 2 ;;
+esac

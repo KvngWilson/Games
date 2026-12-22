@@ -49,6 +49,7 @@ public class GoGame {
             displayGameState();
             
             System.out.print(currentPlayer.getName() + "'s turn: ");
+            if (!scanner.hasNextLine()) break;
             String input = scanner.nextLine().trim().toUpperCase();
             
             if (input.equals("QUIT")) {
@@ -180,7 +181,9 @@ public class GoGame {
         
         try {
             System.out.print("Enter board size (9, 13, or 19): ");
-            int size = scanner.nextInt();
+            if (!scanner.hasNextLine()) return;
+            int size;
+            try { size = Integer.parseInt(scanner.nextLine().trim()); } catch (NumberFormatException ex) { size = 9; }
             
             if (size != 9 && size != 13 && size != 19) {
                 System.out.println("Invalid size! Using 9x9 board.");
@@ -188,7 +191,6 @@ public class GoGame {
             }
             
             GoGame game = new GoGame(size);
-            scanner.nextLine();
             game.start(scanner);
         } finally {
             scanner.close();

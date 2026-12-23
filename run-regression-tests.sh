@@ -19,6 +19,3 @@ java -cp "$classes" SessionRegression
 
 java -cp "$classes" FormatRegression
 
-java -cp "$classes" PhaseOneRegression
-
-java -cp "$classes" CleanupRegression

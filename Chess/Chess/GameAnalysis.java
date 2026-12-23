@@ -11,42 +11,40 @@ public class GameAnalysis {
     private List<MoveAnalysis> moveAnalyses;
     private final List<Move> cachedMoves = new ArrayList<>();
     private Board cachedBoard = new Board();
-    private MoveHistory moveHistory;
-    
+
     /**
      * Create game analysis with engine
      */
-    public GameAnalysis(ChessEngine engine, MoveHistory moveHistory) {
+    public GameAnalysis(ChessEngine engine) {
         this.engine = engine;
-        this.moveHistory = moveHistory;
         this.moveAnalyses = new ArrayList<>();
     }
-    
+
     /**
      * Analyze a single move
      */
-    public MoveAnalysis analyzeMove(Move move, Board boardBeforeMove, Board boardAfterMove) {
+    private MoveAnalysis analyzeMove(Move move, Board boardBeforeMove, Board boardAfterMove) {
         try {
             String fenBefore = boardBeforeMove.getFEN();
             String fenAfter = boardAfterMove.getFEN();
-            
+
             // Get engine evaluation before move
             int scoreBefore = scoreForWhite(engine.evaluatePosition(fenBefore), fenBefore);
-            
+
             // Get engine evaluation after move
             int scoreAfter = scoreForWhite(engine.evaluatePosition(fenAfter), fenAfter);
-            
+
             // Determine if move was good/bad
             boolean isForWhite = move.getMovedPiece().getColor() == Color.WHITE;
             int scoreChange = isForWhite ? (scoreAfter - scoreBefore) : (scoreBefore - scoreAfter);
-            
+
             // Get best move according to engine
             String bestMove = engine.getBestMove(fenBefore);
             boolean isBestMove = bestMove != null && bestMove.equals(move.uci());
-            
+
             // Get full analysis
             ChessEngine.AnalysisResult analysis = engine.analyzePosition(fenBefore, 20);
-            
+
             MoveAnalysis moveAnalysis = new MoveAnalysis();
             moveAnalysis.move = move;
             moveAnalysis.scoreBeforeCP = scoreBefore;
@@ -58,15 +56,15 @@ public class GameAnalysis {
             moveAnalysis.isMistake = scoreChange < -100 && scoreChange >= -200; // Mistake if loses 1 pawn
             moveAnalysis.isGoodMove = scoreChange > 50;
             moveAnalysis.isExcellentMove = scoreChange > 200;
-            
+
             return moveAnalysis;
-            
+
         } catch (IOException e) {
             System.err.println("Error analyzing move: " + e.getMessage());
             return null;
         }
     }
-    
+
     /**
      * Analyze entire game
      */
@@ -74,24 +72,28 @@ public class GameAnalysis {
         return fen.split("\\s+")[1].equals("b") ? -score : score;
     }
 
-    public GameAnalysisResult analyzeGame(Board board) {
-        return analyzeGame(moveHistory.getAllMoves());
-    }
-
-    /** Called by one worker; an unchanged history prefix is never searched again. */
+    /**
+     * Called by one worker; an unchanged history prefix is never searched again.
+     */
     public synchronized GameAnalysisResult analyzeGame(List<Move> moves) {
         GameAnalysisResult result = new GameAnalysisResult();
         result.totalMoves = moves.size();
-        if (moves.size() < cachedMoves.size() || !moves.subList(0,cachedMoves.size()).equals(cachedMoves)) {
-            cachedMoves.clear(); moveAnalyses.clear(); cachedBoard = new Board();
+        if (moves.size() < cachedMoves.size() || !moves.subList(0, cachedMoves.size()).equals(cachedMoves)) {
+            cachedMoves.clear();
+            moveAnalyses.clear();
+            cachedBoard = new Board();
         }
-        for (int i=cachedMoves.size(); i<moves.size(); i++) {
-            if (Thread.currentThread().isInterrupted()) break;
+        for (int i = cachedMoves.size(); i < moves.size(); i++) {
+            if (Thread.currentThread().isInterrupted())
+                break;
             Move move = moves.get(i);
             Board next = cachedBoard.clone();
-            if (!next.movePiece(move.getFrom(), move.getTo(),move.getPromotion()==null?Board.Promotion.QUEEN:move.getPromotion())) break;
+            if (!next.movePiece(move.getFrom(), move.getTo(),
+                    move.getPromotion() == null ? Board.Promotion.QUEEN : move.getPromotion()))
+                break;
             MoveAnalysis analysis = analyzeMove(move, cachedBoard, next);
-            if (analysis == null) break;
+            if (analysis == null)
+                break;
             cachedMoves.add(move);
             moveAnalyses.add(analysis);
             cachedBoard = next;
@@ -100,31 +102,24 @@ public class GameAnalysis {
         result.calculateStatistics();
         return result;
     }
-    
-    /**
-     * Get suggested best move for a position
-     */
-    public String getSuggestedMove(String fen) throws IOException {
-        return engine.getBestMoveWithTime(fen);
-    }
-    
+
     /**
      * Analyze position and provide recommendations
      */
     public PositionAnalysis analyzePosition(String fen) {
         try {
             PositionAnalysis analysis = new PositionAnalysis();
-            
+
             // Get engine analysis
             ChessEngine.AnalysisResult engineAnalysis = engine.analyzePosition(fen, 20);
             analysis.engineAnalysis = engineAnalysis;
-            
+
             // Get best move
             analysis.bestMove = engine.getBestMove(fen);
-            
+
             // Get score
             analysis.scoreCP = scoreForWhite(engine.evaluatePosition(fen), fen);
-            
+
             // Determine position type
             if (Math.abs(analysis.scoreCP) > 500) {
                 analysis.positionType = analysis.scoreCP > 0 ? "White Winning" : "Black Winning";
@@ -135,71 +130,15 @@ public class GameAnalysis {
             } else {
                 analysis.positionType = "Roughly Equal";
             }
-            
+
             return analysis;
-            
+
         } catch (IOException e) {
             System.err.println("Error analyzing position: " + e.getMessage());
             return null;
         }
     }
-    
-    /**
-     * Get all move analyses
-     */
-    public List<MoveAnalysis> getMoveAnalyses() {
-        return new ArrayList<>(moveAnalyses);
-    }
-    
-    /**
-     * Get analysis of a specific move
-     */
-    public MoveAnalysis getMoveAnalysis(int moveIndex) {
-        if (moveIndex >= 0 && moveIndex < moveAnalyses.size()) {
-            return moveAnalyses.get(moveIndex);
-        }
-        return null;
-    }
-    
-    /**
-     * Get blunders in game
-     */
-    public List<MoveAnalysis> getBlunders() {
-        List<MoveAnalysis> blunders = new ArrayList<>();
-        for (MoveAnalysis analysis : moveAnalyses) {
-            if (analysis.isBlunder) {
-                blunders.add(analysis);
-            }
-        }
-        return blunders;
-    }
-    
-    /**
-     * Get mistakes in game
-     */
-    public List<MoveAnalysis> getMistakes() {
-        List<MoveAnalysis> mistakes = new ArrayList<>();
-        for (MoveAnalysis analysis : moveAnalyses) {
-            if (analysis.isMistake) {
-                mistakes.add(analysis);
-            }
-        }
-        return mistakes;
-    }
-    
-    /**
-     * Get best moves in game
-     */
-    public List<MoveAnalysis> getBestMoves() {
-        List<MoveAnalysis> bestMoves = new ArrayList<>();
-        for (MoveAnalysis analysis : moveAnalyses) {
-            if (analysis.isExcellentMove) {
-                bestMoves.add(analysis);
-            }
-        }
-        return bestMoves;
-    }
-    
+
     /**
      * Analysis of a single move
      */
@@ -215,7 +154,7 @@ public class GameAnalysis {
         public boolean isMistake; // Bad move (-1 pawn)
         public boolean isGoodMove; // Improves position (+0.5 pawn)
         public boolean isExcellentMove; // Great move (+2+ pawns)
-        
+
         @Override
         public String toString() {
             StringBuilder sb = new StringBuilder();
@@ -225,7 +164,7 @@ public class GameAnalysis {
                 sb.append("+");
             }
             sb.append(scoreChangeCP / 100.0).append(" pawns\n");
-            
+
             if (isBlunder) {
                 sb.append("Evaluation: BLUNDER!\n");
             } else if (isMistake) {
@@ -239,11 +178,11 @@ public class GameAnalysis {
             } else {
                 sb.append("Evaluation: OK\n");
             }
-            
+
             return sb.toString();
         }
     }
-    
+
     /**
      * Analysis of entire game
      */
@@ -258,7 +197,7 @@ public class GameAnalysis {
         public double averageScore;
         public int worstMove; // Index of worst move
         public int bestMove; // Index of best move
-        
+
         public void calculateStatistics() {
             blunderCount = 0;
             mistakeCount = 0;
@@ -270,18 +209,23 @@ public class GameAnalysis {
             int bestScore = 0;
             worstMove = -1;
             bestMove = -1;
-            
+
             for (int i = 0; i < moveAnalyses.size(); i++) {
                 MoveAnalysis analysis = moveAnalyses.get(i);
-                
-                if (analysis.isBlunder) blunderCount++;
-                if (analysis.isMistake) mistakeCount++;
-                if (analysis.isGoodMove) goodMoveCount++;
-                if (analysis.isExcellentMove) excellentMoveCount++;
-                if (analysis.isBestMove) bestMoveCount++;
-                
+
+                if (analysis.isBlunder)
+                    blunderCount++;
+                if (analysis.isMistake)
+                    mistakeCount++;
+                if (analysis.isGoodMove)
+                    goodMoveCount++;
+                if (analysis.isExcellentMove)
+                    excellentMoveCount++;
+                if (analysis.isBestMove)
+                    bestMoveCount++;
+
                 totalScore += Math.abs(analysis.scoreChangeCP);
-                
+
                 if (analysis.scoreChangeCP < worstScore) {
                     worstScore = analysis.scoreChangeCP;
                     worstMove = i;
@@ -291,10 +235,10 @@ public class GameAnalysis {
                     bestMove = i;
                 }
             }
-            
+
             averageScore = moveAnalyses.isEmpty() ? 0 : totalScore / moveAnalyses.size() / 100.0;
         }
-        
+
         @Override
         public String toString() {
             StringBuilder sb = new StringBuilder();
@@ -309,7 +253,7 @@ public class GameAnalysis {
             return sb.toString();
         }
     }
-    
+
     /**
      * Analysis of a position
      */
@@ -318,7 +262,7 @@ public class GameAnalysis {
         public String bestMove;
         public int scoreCP;
         public String positionType;
-        
+
         @Override
         public String toString() {
             StringBuilder sb = new StringBuilder();

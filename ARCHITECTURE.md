@@ -4,7 +4,7 @@
 
 | Module   | Responsibility                                                                                                   |
 | -------- | ---------------------------------------------------------------------------------------------------------------- |
-| common   | Session and clock contracts, result recorder, local rating/profile implementations, engine transport, game files |
+| common   | Session and clock contracts, result recorder, local rating implementation, engine transport, game files          |
 | Chess    | Chess board, legal moves, session, FEN, native records, UCI adapter, analysis, CLI/Swing                         |
 | Shogi    | Shogi board, captured hands, drops, promotion, repetition, session, SFEN, records, USI adapter, CLI/Swing        |
 | Go       | Board, ko, captures, territory/area scoring, session, SGF subset, records, CLI/Swing                             |
@@ -22,9 +22,9 @@ board and rule checks ----- move history / record
       +---- immutable or isolated snapshots -> analysis/presentation
 ```
 
-Sessions serialize Chess and Shogi move submission, own turn order and terminal result, and invoke the clock before committing a validated action. Go separates play and negotiated scoring. Board APIs remain available for analysis and fixtures; direct board mutation is not a game command. Legacy Chess history and GUI board views remain for compatibility, so this is not a fully immutable architecture.
+Sessions serialize Chess and Shogi move submission, own turn order and terminal result, and invoke the clock before committing a validated action. Go separates play and negotiated scoring. Board APIs remain available for analysis and fixtures; direct board mutation is not a game command. Controllers access isolated board/hand snapshots and read-only history queries. Sessions own mutable game state; turn order and terminal decisions are never duplicated in controllers.
 
-The shared game result recorder is idempotent per session and applies one Elo change rather than a second profile adjustment. Legacy common rating and clock implementations remain for compatibility; active Chess/Shogi profiles and rating services use shared local implementations. Clock implementations implement a common contract without erasing their game-specific semantics.
+The shared game result recorder is idempotent per session and publishes to a single local rating service. Player ratings and statistics have one source of truth, with an independent store per game. The active Chess and Shogi clocks implement the MoveClock contract while preserving their game-specific semantics.
 
 Chess/Shogi engine startup and GUI evaluation use Swing workers; closing/canceling terminates or invalidates engine processes. Chess analysis caches the successfully searched history prefix; positions and move history are supplied to the worker rather than read live. External engines use bounded reads/writes and daemon I/O threads.
 

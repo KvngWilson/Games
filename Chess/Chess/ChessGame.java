@@ -2,90 +2,30 @@
 package Chess;
 
 import java.util.Scanner;
+import common.RatingSystem;
 import java.io.IOException;
-import Chess.pieces.Bishop;
-import Chess.pieces.Knight;
 import Chess.pieces.Pawn;
 import Chess.pieces.Piece;
-import Chess.pieces.Queen;
-import Chess.pieces.Rook;
 
 public class ChessGame {
-    private Board board;
-    private ChessSession session;
+    private final ChessSession session;
     private Scanner scanner;
-    private Player whitePlayer;
-    private Player blackPlayer;
-    private Player currentPlayer;
-    private boolean gameOver;
-    private MoveHistory moveHistory;
-    private DrawChecker drawChecker;
-    private GameTimer gameTimer;
-    private boolean timedGame;
-    private String previousBoardFEN;
-    
+    private final GameTimer gameTimer;
+
     // New features for engine integration
     private ChessEngine engine;
     private GameAnalysis gameAnalysis;
     private OpeningBook openingBook;
-    private RatingSystem ratingSystem;
-    private final common.GameResultRecorder resultRecorder=new common.GameResultRecorder();
-    private PlayerProfile whiteProfile;
-    private PlayerProfile blackProfile;
-    private boolean enableEngine;
-    private boolean enableAnalysis;
-    private boolean useOpeningBook;
+    private final RatingSystem ratingSystem = RatingSystem.forGame("chess");
+    private final common.GameResultRecorder resultRecorder = new common.GameResultRecorder();
+    private String whiteName = "White";
+    private String blackName = "Black";
     private boolean computerOpponent;
     private Board.Promotion enginePromotion;
 
-    public ChessGame() {
-        this(false, 0);
-    }
-
-    /**
-     * Create a new game with optional timer
-     * @param timedGame True for timed game
-     * @param timePerPlayerMs Time per player in milliseconds
-     */
     public ChessGame(boolean timedGame, long timePerPlayerMs) {
-        this.timedGame = timedGame;
-        initializeGame(timedGame, timePerPlayerMs);
-    }
-
-    private void initializeGame(boolean timedGame, long timePerPlayerMs) {
-        board = new Board();
-        whitePlayer = new Player(Color.WHITE);
-        blackPlayer = new Player(Color.BLACK);
-        currentPlayer = whitePlayer;
-        gameOver = false;
-
-        
-        // Initialize new features
-        this.enableEngine = false;
-        this.enableAnalysis = false;
-        this.useOpeningBook = false;
-        this.engine = null;
-        this.gameAnalysis = null;
-        this.openingBook = null;
-        this.ratingSystem = new RatingSystem();
-        this.whiteProfile = new PlayerProfile("White");
-        this.blackProfile = new PlayerProfile("Black");
-        
-        if (timedGame) {
-            // 3 minutes + 2 second increment
-            long timeLimitMs = timePerPlayerMs > 0 ? timePerPlayerMs : 3 * 60 * 1000;
-            gameTimer = new GameTimer(timeLimitMs, 2000); // 2 second increment
-        } else {
-            gameTimer = null;
-        }
-        
-        previousBoardFEN = board.getFEN();
-        session = new ChessSession(board, gameTimer);
-        moveHistory = session.historyView(); drawChecker = session.drawView();
-    }
-
-    public void start() {
-        start(new Scanner(System.in));
+        gameTimer = timedGame ? new GameTimer(timePerPlayerMs > 0 ? timePerPlayerMs : 180_000, 2_000) : null;
+        session = new ChessSession(gameTimer);
     }
 
     public void start(Scanner inputScanner) {
@@ -94,68 +34,75 @@ public class ChessGame {
         System.out.println("Welcome to Java Chess!");
         System.out.println("Enter moves in format: e2 e4");
         System.out.println("Type 'quit' to exit, 'resign' to resign, 'draw' to offer draw");
-        if (timedGame && gameTimer != null) {
+        if (gameTimer != null) {
             System.out.println("Type 'time' to see remaining time");
         }
 
-        if (timedGame && gameTimer != null) {
+        if (gameTimer != null) {
             session.startClock();
         }
 
-        while (!gameOver) {
+        while (!session.isFinished()) {
+            Board board = session.snapshot();
             board.printBoard();
-            
+
             // Display move history
-            if (!moveHistory.getAllMoves().isEmpty()) {
-                System.out.println("Move history: " + moveHistory.getPGNNotation());
+            if (!session.history().isEmpty()) {
+                System.out.println("Move history: " + session.pgn());
             }
-            
-            System.out.println("\n" + currentPlayer.getColor() + "'s turn");
-            
+
+            System.out.println("\n" + session.nextPlayer() + "'s turn");
+
             // Display timer if enabled
-            if (timedGame && gameTimer != null) {
-                System.out.println("White: " + gameTimer.getFormattedRemainingTime(Color.WHITE) + 
-                                 " | Black: " + gameTimer.getFormattedRemainingTime(Color.BLACK));
-                
+            if (gameTimer != null) {
+                System.out.println("White: " + gameTimer.getFormattedRemainingTime(Color.WHITE) +
+                        " | Black: " + gameTimer.getFormattedRemainingTime(Color.BLACK));
+
                 // Check for timeout
-                if (gameTimer.isTimeExpired(currentPlayer.getColor())) {
-                    board.printBoard();
-                    Color winner = currentPlayer.getColor() == Color.WHITE ? Color.BLACK : Color.WHITE;
-                    System.out.println(currentPlayer.getColor() + " ran out of time! " + winner + " wins!");
+                if (gameTimer.expired(session.nextPlayer())) {
                     timeout();
                     break;
                 }
             }
-            
+
             // Display draw conditions
-            System.out.println(drawChecker.getDrawStatus());
+            System.out.println(session.drawStatus());
+            if (!session.history().isEmpty()) {
+                var opening = getSuggestedOpening();
+                if (opening != null)
+                    System.out.println("Opening: " + opening.name + " (" + opening.ecoCode + ")");
+            }
 
             System.out.print("Enter your move: ");
             String input;
             enginePromotion = null;
-            if (computerOpponent && currentPlayer.getColor() == Color.BLACK) {
+            if (computerOpponent && session.nextPlayer() == Color.BLACK) {
                 String best = getEngineMove();
                 if (best == null || !best.matches("[a-h][1-8][a-h][1-8][qrbn]?")) {
                     System.out.println("Engine could not provide a move; game aborted.");
                     break;
                 }
-                if (best.length() == 5) enginePromotion = switch (best.charAt(4)) {
-                    case 'r' -> Board.Promotion.ROOK; case 'b' -> Board.Promotion.BISHOP;
-                    case 'n' -> Board.Promotion.KNIGHT; default -> Board.Promotion.QUEEN;
-                };
-                input = best.substring(0,2) + " " + best.substring(2,4);
+                if (best.length() == 5)
+                    enginePromotion = switch (best.charAt(4)) {
+                        case 'r' -> Board.Promotion.ROOK;
+                        case 'b' -> Board.Promotion.BISHOP;
+                        case 'n' -> Board.Promotion.KNIGHT;
+                        default -> Board.Promotion.QUEEN;
+                    };
+                input = best.substring(0, 2) + " " + best.substring(2, 4);
                 System.out.println(input);
-                if (!board.isLegalMove(new Position(input.substring(0,2)),new Position(input.substring(3,5)))
-                    || board.getPiece(new Position(input.substring(0,2))).getColor() != Color.BLACK) {
+                if (!board.isLegalMove(new Position(input.substring(0, 2)), new Position(input.substring(3, 5)))
+                        || board.getPiece(new Position(input.substring(0, 2))).getColor() != Color.BLACK) {
                     System.out.println("Engine returned an illegal move; game aborted.");
                     break;
                 }
             } else {
-                if (!scanner.hasNextLine()) break;
+                if (!scanner.hasNextLine())
+                    break;
                 input = scanner.nextLine().trim().toLowerCase(java.util.Locale.ROOT);
             }
 
-            if (gameTimer != null && gameTimer.isTimeExpired(currentPlayer.getColor())) {
+            if (gameTimer != null && gameTimer.expired(session.nextPlayer())) {
                 timeout();
                 break;
             }
@@ -165,38 +112,45 @@ public class ChessGame {
             }
 
             if (input.equalsIgnoreCase("resign")) {
-                if (gameTimer != null) {
-                    gameTimer.pause();
-                }
-                System.out.println(currentPlayer.getColor() + " resigns! " + 
-                                 (currentPlayer.getColor() == Color.WHITE ? Color.BLACK : Color.WHITE) + " wins!");
-                session.finish(currentPlayer.getColor()==Color.WHITE?Color.BLACK:Color.WHITE,common.SessionOutcome.Reason.RESIGNATION);
-                gameOver = true;
+                System.out.println(session.nextPlayer() + " resigns! " +
+                        (session.nextPlayer() == Color.WHITE ? Color.BLACK : Color.WHITE) + " wins!");
+                session.finish(session.nextPlayer() == Color.WHITE ? Color.BLACK : Color.WHITE,
+                        common.SessionOutcome.Reason.RESIGNATION);
+
                 break;
             }
 
             if (input.equalsIgnoreCase("draw")) {
-                if (drawChecker.isDrawByRule()) {
-                    System.out.println("Draw claimed."); session.finish(null,common.SessionOutcome.Reason.CLAIM); gameOver = true; break;
+                if (session.canClaimDraw()) {
+                    System.out.println("Draw claimed.");
+                    session.finish(null, common.SessionOutcome.Reason.CLAIM);
+                    break;
                 }
-                if (computerOpponent) { System.out.println("Computer draw agreement unavailable."); continue; }
+                if (computerOpponent) {
+                    System.out.println("Computer draw agreement unavailable.");
+                    continue;
+                }
                 System.out.print("Opponent accepts draw? (y/n): ");
                 if (scanner.hasNextLine() && scanner.nextLine().trim().equalsIgnoreCase("y")) {
-                    if (gameTimer != null && gameTimer.isTimeExpired(currentPlayer.getColor())) timeout();
-                    else { System.out.println("Draw agreed."); session.finish(null,common.SessionOutcome.Reason.AGREEMENT); gameOver = true; }
+                    if (gameTimer != null && gameTimer.expired(session.nextPlayer()))
+                        timeout();
+                    else {
+                        System.out.println("Draw agreed.");
+                        session.finish(null, common.SessionOutcome.Reason.AGREEMENT);
+                    }
                     break;
                 }
                 continue;
             }
 
             if (input.equalsIgnoreCase("time") && gameTimer != null) {
-                System.out.println("White: " + gameTimer.getFormattedRemainingTime(Color.WHITE) + 
-                                 " | Black: " + gameTimer.getFormattedRemainingTime(Color.BLACK));
+                System.out.println("White: " + gameTimer.getFormattedRemainingTime(Color.WHITE) +
+                        " | Black: " + gameTimer.getFormattedRemainingTime(Color.BLACK));
                 continue;
             }
 
             if (input.equalsIgnoreCase("history")) {
-                System.out.println(moveHistory.getPGNNotation());
+                System.out.println(session.pgn());
                 continue;
             }
 
@@ -210,30 +164,31 @@ public class ChessGame {
                 Position from = new Position(parts[0]);
                 Position to = new Position(parts[1]);
 
-                if (makeMove(from, to)) {
-
-                    if (session.isFinished()) {
-                        board.printBoard();
-                        System.out.println("Game ended: "+session.outcome());
-                        gameOver=true;
-                    }
-                    currentPlayer = session.nextPlayer()==Color.WHITE ? whitePlayer : blackPlayer;
-
+                if (makeMove(from, to) && session.isFinished()) {
+                    session.snapshot().printBoard();
+                    System.out.println("Game ended: " + session.outcome());
                 }
             } catch (Exception e) {
                 System.out.println("Invalid move: " + e.getMessage());
             }
         }
 
-        if (gameTimer != null) gameTimer.pause();
-        if (!computerOpponent) resultRecorder.record(session.outcome(),Color.WHITE,ratingSystem,whiteProfile,blackProfile);
-        String recordPath=System.getProperty("games.record.path");
-        if(recordPath!=null) try { ChessRecord.save(java.nio.file.Path.of(recordPath),session); }
-        catch(java.io.IOException ex) { System.err.println("Cannot save game: "+ex.getMessage()); }
+        if (gameTimer != null)
+            gameTimer.endClock();
+        if (!computerOpponent)
+            resultRecorder.record(session.outcome(), Color.WHITE, ratingSystem, whiteName, blackName);
+        String recordPath = System.getProperty("games.record.path");
+        if (recordPath != null)
+            try {
+                ChessRecord.save(java.nio.file.Path.of(recordPath), session);
+            } catch (java.io.IOException ex) {
+                System.err.println("Cannot save game: " + ex.getMessage());
+            }
 
     }
 
     private boolean makeMove(Position from, Position to) {
+        Board board = session.snapshot();
         Piece piece = board.getPiece(from);
 
         if (piece == null) {
@@ -241,109 +196,79 @@ public class ChessGame {
             return false;
         }
 
-        if (piece.getColor() != currentPlayer.getColor()) {
+        if (piece.getColor() != session.nextPlayer()) {
             System.out.println("That's not your piece!");
             return false;
         }
 
-        if (!board.isLegalMove(from,to)) return false;
+        if (!board.isLegalMove(from, to))
+            return false;
         Board.Promotion promotion = piece instanceof Pawn pawn && pawn.shouldPromote(to)
-            ? (enginePromotion != null ? enginePromotion : choosePromotion()) : Board.Promotion.QUEEN;
-        var result=session.submit(new ChessSession.Action(currentPlayer.getColor(),from,to,promotion));
-        if (result==ChessSession.Result.EXPIRED) timeout();
-        return result==ChessSession.Result.ACCEPTED;
+                ? (enginePromotion != null ? enginePromotion : choosePromotion())
+                : Board.Promotion.QUEEN;
+        var result = session.submit(new ChessSession.Action(session.nextPlayer(), from, to, promotion));
+        if (result == ChessSession.Result.EXPIRED)
+            timeout();
+        return result == ChessSession.Result.ACCEPTED;
+    }
+
+    public java.util.List<Move> history() {
+        return session.history();
     }
 
     private void timeout() {
-        gameOver = true;
-        session.finish(currentPlayer.getColor()==Color.WHITE?Color.BLACK:Color.WHITE, common.SessionOutcome.Reason.TIMEOUT);
-        if (gameTimer != null) gameTimer.pause();
-        System.out.println(currentPlayer.getColor() + " ran out of time! " +
-            (currentPlayer.getColor() == Color.WHITE ? Color.BLACK : Color.WHITE) + " wins!");
+
+        session.finish(session.nextPlayer() == Color.WHITE ? Color.BLACK : Color.WHITE,
+                common.SessionOutcome.Reason.TIMEOUT);
+        System.out.println(session.nextPlayer() + " ran out of time! " +
+                (session.nextPlayer() == Color.WHITE ? Color.BLACK : Color.WHITE) + " wins!");
     }
 
     private Board.Promotion choosePromotion() {
         System.out.print("Promote pawn to (Q/R/B/N): ");
-        if (!scanner.hasNextLine()) return Board.Promotion.QUEEN;
+        if (!scanner.hasNextLine())
+            return Board.Promotion.QUEEN;
         return switch (scanner.nextLine().trim().toUpperCase(java.util.Locale.ROOT)) {
-            case "R" -> Board.Promotion.ROOK; case "B" -> Board.Promotion.BISHOP;
-            case "N" -> Board.Promotion.KNIGHT; default -> Board.Promotion.QUEEN;
+            case "R" -> Board.Promotion.ROOK;
+            case "B" -> Board.Promotion.BISHOP;
+            case "N" -> Board.Promotion.KNIGHT;
+            default -> Board.Promotion.QUEEN;
         };
-    }
-
-    private void switchPlayer() {
-        currentPlayer = (currentPlayer == whitePlayer) ? blackPlayer : whitePlayer;
-    }
-
-    /**
-     * Get the move history of the game
-     */
-    public MoveHistory getMoveHistory() {
-        return moveHistory;
-    }
-
-    /**
-     * Get the draw checker
-     */
-    public DrawChecker getDrawChecker() {
-        return drawChecker;
-    }
-
-    /**
-     * Get the game timer
-     */
-    public GameTimer getGameTimer() {
-        return gameTimer;
     }
 
     /**
      * Get game statistics and information
      */
-    public String getGameInfo() {
+    private String getGameInfo() {
         StringBuilder info = new StringBuilder();
         info.append("=== Game Information ===\n");
-        info.append("Total moves: ").append(moveHistory.getTotalMoves()).append("\n");
-        info.append("Full move number: ").append(moveHistory.getFullMoveNumber()).append("\n");
-        
+        info.append("Total moves: ").append(session.history().size()).append("\n");
+        info.append("Full move number: ").append(session.snapshot().fullmoveNumber()).append("\n");
+
         if (gameTimer != null) {
             info.append("White time: ").append(gameTimer.getFormattedRemainingTime(Color.WHITE)).append("\n");
             info.append("Black time: ").append(gameTimer.getFormattedRemainingTime(Color.BLACK)).append("\n");
         }
-        
-        info.append("50-move rule halfmoves: ").append(drawChecker.getHalfmovesSinceCaptureOrPawn()).append("/100\n");
-        info.append("Move history:\n").append(moveHistory.getPGNNotation());
-        
+
+        info.append("50-move rule halfmoves: ").append(session.snapshot().halfmoveClock()).append("/100\n");
+        info.append("Move history:\n").append(session.pgn());
+
         return info.toString();
-    }
-
-    private boolean isCheckmate(Color color) {
-        // Simplified checkmate detection
-        return board.isInCheck(color) && !hasLegalMoves(color);
-    }
-
-    private boolean isStalemate(Color color) {
-        return !board.isInCheck(color) && !hasLegalMoves(color);
-    }
-
-    private boolean hasLegalMoves(Color color) {
-        return board.hasLegalMoves(color);
     }
 
     /**
      * Initialize chess engine for analysis and computer play
      */
-    public boolean initializeEngine() {
+    private boolean initializeEngine() {
         try {
             if (engine == null) {
                 engine = new ChessEngine();
-                gameAnalysis = new GameAnalysis(engine, moveHistory);
-                enableEngine = true;
+                gameAnalysis = new GameAnalysis(engine);
                 return true;
             }
             return true;
         } catch (IOException e) {
             System.err.println("Failed to initialize engine: " + e.getMessage());
-            enableEngine = false;
             return false;
         }
     }
@@ -351,12 +276,12 @@ public class ChessGame {
     /**
      * Initialize opening book
      */
-    public boolean initializeOpeningBook() {
+    private boolean initializeOpeningBook() {
         try {
             if (openingBook == null) {
-                openingBook = new OpeningBook("./database");
-                if (openingBook.loadOpeningBook()) {
-                    useOpeningBook = true;
+                OpeningBook book = new OpeningBook("./database");
+                if (book.loadOpeningBook()) {
+                    openingBook = book;
                     return true;
                 }
             }
@@ -370,13 +295,13 @@ public class ChessGame {
     /**
      * Get computer move using engine
      */
-    public String getEngineMove() {
-        if (!enableEngine || engine == null) {
+    private String getEngineMove() {
+        if (engine == null) {
             return null;
         }
 
         try {
-            String fen = board.getFEN();
+            String fen = session.snapshot().getFEN();
             return engine.getBestMoveWithTime(fen);
         } catch (IOException e) {
             System.err.println("Error getting engine move: " + e.getMessage());
@@ -387,73 +312,44 @@ public class ChessGame {
     /**
      * Get opening suggestion
      */
-    public OpeningBook.Opening getSuggestedOpening() {
-        if (!useOpeningBook || openingBook == null) {
+    private OpeningBook.Opening getSuggestedOpening() {
+        if (openingBook == null) {
             return null;
         }
 
-        String moveSequence = moveHistory.getPGNNotation();
+        String moveSequence = session.pgn();
         return openingBook.findClosestOpening(moveSequence);
     }
 
     /**
      * Analyze current position
      */
-    public GameAnalysis.PositionAnalysis analyzeCurrentPosition() {
-        if (!enableEngine || gameAnalysis == null) {
+    private GameAnalysis.PositionAnalysis analyzePosition(String fen) {
+        if (gameAnalysis == null) {
             return null;
         }
 
-        return gameAnalysis.analyzePosition(board.getFEN());
+        return gameAnalysis.analyzePosition(fen);
     }
 
-    /**
-     * Enable/disable engine analysis
-     */
-    public void setEngineAnalysisEnabled(boolean enabled) {
-        this.enableAnalysis = enabled;
-    }
-
-    /**
-     * Get player rating
-     */
-    public int getPlayerRating(String playerName) {
-        return ratingSystem.getPlayerRating(playerName);
-    }
-
-    /**
-     * Record game result for rating
-     */
-    public void recordGameResult(RatingSystem.GameResult result) {
-        ratingSystem.recordGameResult(
-            whiteProfile.getPlayerName(),
-            blackProfile.getPlayerName(),
-            result);
-    }
-
-    /**
-     * Set player profiles
-     */
-    public void setPlayerNames(String whiteName, String blackName) {
-        whiteProfile = new PlayerProfile(whiteName);
-        blackProfile = new PlayerProfile(blackName);
-        ratingSystem.registerPlayer(whiteName, whiteProfile.getEloRating());
-        ratingSystem.registerPlayer(blackName, blackProfile.getEloRating());
-        whiteProfile.setEloRating(ratingSystem.getPlayerRating(whiteName));
-        blackProfile.setEloRating(ratingSystem.getPlayerRating(blackName));
+    private void setPlayerNames(String whiteName, String blackName) {
+        this.whiteName = whiteName;
+        this.blackName = blackName;
+        ratingSystem.registerPlayer(whiteName);
+        ratingSystem.registerPlayer(blackName);
     }
 
     /**
      * Get leaderboard
      */
-    public String getLeaderboard() {
+    private String getLeaderboard() {
         return ratingSystem.getLeaderboard();
     }
 
     /**
      * Shutdown engine
      */
-    public void shutdown() {
+    private void shutdown() {
         if (engine != null) {
             engine.shutdown();
         }
@@ -472,7 +368,7 @@ public class ChessGame {
         System.out.println("║          Java Chess Game v3.0          ║");
         System.out.println("║    With Engine Integration & Analysis   ║");
         System.out.println("╚════════════════════════════════════════╝");
-        
+
         // Game mode selection
         System.out.print("\nGame Mode:\n");
         System.out.print("1. Human vs Human\n");
@@ -485,13 +381,13 @@ public class ChessGame {
         } catch (NumberFormatException e) {
             gameMode = 1;
         }
-        
+
         // Time control
         System.out.print("\nEnable timed game? (y/n): ");
         String timedChoice = scanner.nextLine().trim().toLowerCase();
         boolean timedGame = timedChoice.equals("y");
         long timePerPlayerMs = 0;
-        
+
         if (timedGame) {
             System.out.print("Enter time per player in minutes (default 3): ");
             try {
@@ -501,10 +397,10 @@ public class ChessGame {
                 timePerPlayerMs = 3 * 60 * 1000;
             }
         }
-        
+
         // Create game
         ChessGame game = new ChessGame(timedGame, timePerPlayerMs);
-        
+
         // Setup features based on game mode
         if (gameMode == 2 || gameMode == 3) {
             System.out.print("\nInitializing Stockfish engine...");
@@ -514,7 +410,7 @@ public class ChessGame {
                 System.out.println(" ✗ (engine not available)");
             }
         }
-        
+
         if (gameMode != 3) {
             System.out.print("Load opening book? (y/n): ");
             if (scanner.nextLine().trim().toLowerCase().equals("y")) {
@@ -526,42 +422,49 @@ public class ChessGame {
                 }
             }
         }
-        
+
         // Player names
         System.out.print("Enter White player name (default: White): ");
         String whiteName = scanner.nextLine().trim();
-        if (whiteName.isEmpty()) whiteName = "White";
-        
+        if (whiteName.isEmpty())
+            whiteName = "White";
+
         System.out.print("Enter Black player name (default: Black): ");
         String blackName = scanner.nextLine().trim();
-        if (blackName.isEmpty()) blackName = "Black";
-        
+        if (blackName.isEmpty())
+            blackName = "Black";
+
         game.setPlayerNames(whiteName, blackName);
-        
+
         // Start game
         try {
             if (gameMode == 3) {
-                if (!game.enableEngine) { System.out.println("Analysis requires an available engine."); return; }
+                if (game.engine == null) {
+                    System.out.println("Analysis requires an available engine.");
+                    return;
+                }
                 System.out.print("Enter FEN (blank for initial position): ");
                 String fen = scanner.nextLine().trim();
-                if (!fen.isEmpty()) game.board = Board.fromFEN(fen);
-                var analysis = game.analyzeCurrentPosition();
-                if (analysis != null) System.out.println("Evaluation: " + analysis.scoreCP + " Best move: " + analysis.bestMove);
+                fen = fen.isEmpty() ? game.session.snapshot().getFEN() : Board.fromFEN(fen).getFEN();
+                var analysis = game.analyzePosition(fen);
+                if (analysis != null)
+                    System.out.println("Evaluation: " + analysis.scoreCP + " Best move: " + analysis.bestMove);
             } else {
-                if (gameMode == 2 && !game.enableEngine) { System.out.println("Computer opponent requires an available engine."); return; }
+                if (gameMode == 2 && game.engine == null) {
+                    System.out.println("Computer opponent requires an available engine.");
+                    return;
+                }
                 game.computerOpponent = gameMode == 2;
                 game.start(scanner);
             }
-        } finally { game.shutdown(); }
-        
+        } finally {
+            game.shutdown();
+        }
+
         // Print final game information
         System.out.println("\n" + game.getGameInfo());
-        
-        if (game.ratingSystem != null) {
-            System.out.println("\n" + game.getLeaderboard());
-        }
-        
-        // Cleanup
-        game.shutdown();
+
+        System.out.println("\n" + game.getLeaderboard());
+
     }
 }

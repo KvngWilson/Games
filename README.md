@@ -56,7 +56,7 @@ bash scripts/smoke-console.sh --jar
 java -jar dist/games.jar --help
 ```
 
-See [ARCHITECTURE.md](ARCHITECTURE.md), [BUILDING.md](BUILDING.md), [TESTING.md](TESTING.md), [CHANGELOG.md](CHANGELOG.md) and [RELEASE.md](RELEASE.md).
+See [ARCHITECTURE.md](ARCHITECTURE.md), [BUILDING.md](BUILDING.md), [TESTING.md](TESTING.md) and [RELEASE.md](RELEASE.md).
 
 ## License
 

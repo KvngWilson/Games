@@ -1,12 +1,18 @@
+
 import java.util.concurrent.atomic.AtomicLong;
 
 public final class ClockRegression {
+
     private static void eq(long expected, long actual) {
-        if (expected != actual) throw new AssertionError(expected + " != " + actual);
+        if (expected != actual) {
+            throw new AssertionError(expected + " != " + actual);
+        }
     }
 
     private static void check(boolean condition) {
-        if (!condition) throw new AssertionError("Clock transition failed");
+        if (!condition) {
+            throw new AssertionError("Clock transition failed");
+        }
     }
 
     public static void main(String[] args) {

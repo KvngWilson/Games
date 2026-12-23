@@ -25,7 +25,8 @@ public class Pawn extends Piece {
                 if (board.isEmpty(to)) {
                     return true;
                 }
-            } else if (rowDiff == 2 * forwardDirection && !hasMoved() && from.getRow() == (color == Color.WHITE ? 6 : 1)) {
+            } else if (rowDiff == 2 * forwardDirection && !hasMoved()
+                    && from.getRow() == (color == Color.WHITE ? 6 : 1)) {
                 // Two squares forward on first move
                 Position intermediate = new Position(from.getRow() + forwardDirection, from.getCol());
                 if (board.isEmpty(intermediate) && board.isEmpty(to)) {

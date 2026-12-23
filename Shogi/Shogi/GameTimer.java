@@ -1,12 +1,16 @@
 package Shogi;
 
-import common.MoveClock;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
-/** Two-player main-time clock with a per-move byoyomi period. */
+import common.MoveClock;
+
+/**
+ * Two-player main-time clock with a per-move byoyomi period.
+ */
 public final class GameTimer implements MoveClock<Color> {
+
     private final long[] mainRemaining = new long[Color.values().length];
     private final boolean[] flagged = new boolean[Color.values().length];
     private final long byoyomi;
@@ -29,11 +33,16 @@ public final class GameTimer implements MoveClock<Color> {
         this.nanoTime = Objects.requireNonNull(nanoTime);
     }
 
-    @Override public void start(Color player) {
+    @Override
+    public void start(Color player) {
         Objects.requireNonNull(player);
-        if (active == player) return;
+        if (active == player) {
+            return;
+        }
         endClock();
-        if (expired(player)) return;
+        if (expired(player)) {
+            return;
+        }
         active = player;
         started = nanoTime.getAsLong();
     }
@@ -43,7 +52,9 @@ public final class GameTimer implements MoveClock<Color> {
     }
 
     private boolean finish() {
-        if (active == null) return false;
+        if (active == null) {
+            return false;
+        }
         int index = active.ordinal();
         long elapsed = elapsed();
         flagged[index] = elapsed >= mainRemaining[index] + byoyomi;
@@ -52,18 +63,23 @@ public final class GameTimer implements MoveClock<Color> {
         return !flagged[index];
     }
 
-    @Override public boolean completeMove(Color player) {
+    @Override
+    public boolean completeMove(Color player) {
         return active != null && active == player && finish();
     }
 
-    @Override public long getRemainingTime(Color player) {
+    @Override
+    public long getRemainingTime(Color player) {
         int index = player.ordinal();
-        if (flagged[index]) return 0;
+        if (flagged[index]) {
+            return 0;
+        }
         long time = mainRemaining[index] + byoyomi;
         return active == player ? Math.max(0, time - elapsed()) : time;
     }
 
-    @Override public void endClock() {
+    @Override
+    public void endClock() {
         finish();
     }
 }

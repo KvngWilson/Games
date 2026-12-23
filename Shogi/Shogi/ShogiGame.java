@@ -1,9 +1,11 @@
 package Shogi;
 
-import Shogi.pieces.*;
 import java.util.Scanner;
 
+import Shogi.pieces.ShogiPiece;
+
 public class ShogiGame {
+
     private final ShogiSession session = new ShogiSession();
     private Scanner scanner;
 
@@ -30,7 +32,9 @@ public class ShogiGame {
             displayGameState(state, currentPlayer);
 
             System.out.print(currentPlayer.getName() + "'s turn: ");
-            if (!scanner.hasNextLine()) break;
+            if (!scanner.hasNextLine()) {
+                break;
+            }
             String input = scanner.nextLine().trim();
 
             if (input.equalsIgnoreCase("quit")) {
@@ -42,7 +46,7 @@ public class ShogiGame {
                 System.out.println(currentPlayer.getName() + " resigns!");
                 Player opponent = state.next() == Color.BLACK ? state.gote() : state.sente();
                 System.out.println(opponent.getName() + " wins!");
-                session.finish(opponent.getColor(),common.SessionOutcome.Reason.RESIGNATION);
+                session.finish(opponent.getColor(), common.SessionOutcome.Reason.RESIGNATION);
                 break;
             }
 
@@ -58,7 +62,9 @@ public class ShogiGame {
                     String pieceCode = parts[0].replace("*", "");
                     Position dropPos = new Position(parts[1]);
 
-                    if (dropPiece(pieceCode, dropPos)) finishTurn();
+                    if (dropPiece(pieceCode, dropPos)) {
+                        finishTurn();
+                    }
 
                 } else {
                     // Handle normal move
@@ -71,7 +77,9 @@ public class ShogiGame {
                     Position from = new Position(parts[0]);
                     Position to = new Position(parts[1]);
 
-                    if (makeMove(from,to)) finishTurn();
+                    if (makeMove(from, to)) {
+                        finishTurn();
+                    }
 
                 }
             } catch (Exception e) {
@@ -80,9 +88,12 @@ public class ShogiGame {
         }
 
         scanner.close();
-        String recordPath=System.getProperty("games.record.path");
-        if(recordPath!=null) try { ShogiRecord.save(java.nio.file.Path.of(recordPath),session); }
-        catch(java.io.IOException ex) { System.err.println("Cannot save game: "+ex.getMessage()); }
+        String recordPath = System.getProperty("games.record.path");
+        if (recordPath != null) try {
+            ShogiRecord.save(java.nio.file.Path.of(recordPath), session);
+        } catch (java.io.IOException ex) {
+            System.err.println("Cannot save game: " + ex.getMessage());
+        }
 
     }
 
@@ -94,18 +105,20 @@ public class ShogiGame {
 
     private boolean makeMove(Position from, Position to) {
         Board board = session.snapshot().board();
-        if (!board.isLegalMove(from,to,session.nextPlayer())) return false;
+        if (!board.isLegalMove(from, to, session.nextPlayer())) {
+            return false;
+        }
         ShogiPiece piece = board.getPiece(from);
-        boolean promote = board.canPromoteMove(from,to) && shouldPromote(board,piece,from,to);
-        return session.submit(new ShogiSession.Play(session.nextPlayer(),from,to,promote))==ShogiSession.Result.ACCEPTED;
+        boolean promote = board.canPromoteMove(from, to) && shouldPromote(board, piece, from, to);
+        return session.submit(new ShogiSession.Play(session.nextPlayer(), from, to, promote)) == ShogiSession.Result.ACCEPTED;
     }
 
     private boolean dropPiece(String pieceCode, Position pos) {
-        return session.submit(new ShogiSession.Drop(session.nextPlayer(),pieceCode,pos))==ShogiSession.Result.ACCEPTED;
+        return session.submit(new ShogiSession.Drop(session.nextPlayer(), pieceCode, pos)) == ShogiSession.Result.ACCEPTED;
     }
 
     private boolean shouldPromote(Board board, ShogiPiece piece, Position from, Position to) {
-        if (board.requiresPromotion(from,to)) {
+        if (board.requiresPromotion(from, to)) {
             System.out.println("Piece must promote!");
             return true;
         }
@@ -118,7 +131,7 @@ public class ShogiGame {
 
     private void finishTurn() {
         if (session.isFinished()) {
-            System.out.println("Game ended: "+session.outcome());
+            System.out.println("Game ended: " + session.outcome());
         }
     }
 

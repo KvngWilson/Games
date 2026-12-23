@@ -1,6 +1,7 @@
 package Shogi;
 
-import java.io.*;
+import java.io.File;
+import java.io.IOException;
 
 /**
  * Interface to Shogi engine using USI protocol (Universal Shogi Interface).
@@ -8,6 +9,7 @@ import java.io.*;
  * Supports engines like: YaneuraOu, Gikou, Elmo, etc.
  */
 public class ShogiEngine {
+
     private common.EngineTransport transport;
     private boolean isInitialized;
     private final int searchDepth;
@@ -16,14 +18,14 @@ public class ShogiEngine {
     private final String enginePath;
     private final int threads;
     private final int hashSizeMb;
-    
+
     /**
      * Create engine with default path (looks for "shogi-engine" in PATH)
      */
     public ShogiEngine() throws IOException {
-        this(System.getProperty("games.shogi.engine.path",detectEnginePath()));
+        this(System.getProperty("games.shogi.engine.path", detectEnginePath()));
     }
-    
+
     /**
      * Create engine with specific path
      */
@@ -37,7 +39,7 @@ public class ShogiEngine {
         this.isInitialized = false;
         initializeEngine();
     }
-    
+
     private void initializeEngine() throws IOException {
         try {
             // Start engine process
@@ -45,7 +47,7 @@ public class ShogiEngine {
 
             // Send USI handshake
             sendRawCommand("usi");
-            
+
             // Wait for usiok response
             String line;
             while ((line = readLine()) != null) {
@@ -58,10 +60,10 @@ public class ShogiEngine {
             setOptionSafe("USI_Hash", hashSizeMb);
             setOptionSafe("USI_Threads", threads);
             setOptionSafe("USI_Ponder", "false");
-            
+
             // Set ready
             sendRawCommand("isready");
-            
+
             // Wait for readyok
             while ((line = readLine()) != null) {
                 if (line.equals("readyok")) {
@@ -69,13 +71,15 @@ public class ShogiEngine {
                     break;
                 }
             }
-            
+
             if (!isInitialized) {
                 throw new IOException("Engine failed to initialize");
             }
-            
+
         } catch (IOException e) {
-            if (transport != null) transport.close();
+            if (transport != null) {
+                transport.close();
+            }
             System.err.println("Engine not found. Computer play disabled.");
             System.err.println("To enable: Build Apery in ./apery or install another USI engine");
             throw e;
@@ -83,7 +87,7 @@ public class ShogiEngine {
     }
 
     private static String detectEnginePath() {
-        String[] candidates = new String[] {
+        String[] candidates = new String[]{
             "apery/bin/apery",
             "apery/bin/apery.exe",
             "apery/src/apery",
@@ -103,7 +107,7 @@ public class ShogiEngine {
 
         return "shogi-engine";
     }
-    
+
     /**
      * Get best move with default time control
      */
@@ -118,13 +122,13 @@ public class ShogiEngine {
         if (!isInitialized) {
             throw new IOException("Engine not initialized");
         }
-        
+
         // Set position
         sendPosition(sfen);
-        
+
         // Start search
         sendCommand("go btime " + timeMs + " wtime " + timeMs + " byoyomi " + byoyomiMs);
-        
+
         // Wait for bestmove response
         String line;
         while ((line = readLine()) != null) {
@@ -135,12 +139,13 @@ public class ShogiEngine {
                 }
             }
         }
-        
+
         return null;
     }
-    
+
     /**
-     * Evaluate position (returns score in centipawns, from engine's perspective)
+     * Evaluate position (returns score in centipawns, from engine's
+     * perspective)
      */
     public synchronized int evaluatePosition(String sfen) throws IOException {
         if (!isInitialized) {
@@ -149,11 +154,11 @@ public class ShogiEngine {
 
         sendPosition(sfen);
         sendCommand("go depth " + searchDepth);
-        
+
         int score = 0;
         String line;
         Integer mateIn = null;
-        
+
         while ((line = readLine()) != null) {
             if (line.startsWith("info") && line.contains("score cp")) {
                 // Parse score from info line
@@ -217,15 +222,17 @@ public class ShogiEngine {
 
         return result;
     }
-    
+
     /**
      * Shutdown engine
      */
     public synchronized void shutdown() {
         isInitialized = false;
-        if (transport != null) transport.quit();
+        if (transport != null) {
+            transport.quit();
+        }
     }
-    
+
     private void sendCommand(String command) throws IOException {
         if (!isInitialized) {
             throw new IOException("Engine not initialized");
@@ -236,15 +243,15 @@ public class ShogiEngine {
     private void sendRawCommand(String command) throws IOException {
         transport.send(command);
     }
-    
+
     private String readLine() throws IOException {
         return transport.readLine();
     }
-    
+
     public boolean isInitialized() {
         return isInitialized && transport != null && transport.isAlive();
     }
-    
+
     private void setOption(String name, int value) throws IOException {
         sendRawCommand("setoption name " + name + " value " + value);
     }
@@ -335,6 +342,7 @@ public class ShogiEngine {
      * Analysis result from USI engine
      */
     public static class AnalysisResult {
+
         public int depth;
         public int selectiveDepth;
         public long nodes;

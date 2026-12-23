@@ -17,9 +17,13 @@ public abstract class Piece implements Cloneable {
 
     private boolean moved;
 
-    public final boolean hasMoved() { return moved; }
+    public final boolean hasMoved() {
+        return moved;
+    }
 
-    public final void markMoved() { moved = true; }
+    public final void markMoved() {
+        moved = true;
+    }
 
     public final Piece copy() {
         try {
@@ -30,5 +34,6 @@ public abstract class Piece implements Cloneable {
     }
 
     public abstract boolean isValidMove(Position from, Position to, Board board);
+
     public abstract char getSymbol();
 }

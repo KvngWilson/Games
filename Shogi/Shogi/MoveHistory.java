@@ -108,13 +108,14 @@ final class MoveHistory {
         }
         
         return String.format(
-            "Game Statistics:\n" +
-            "Total Moves: %d\n" +
-            "Sente Captures: %d\n" +
-            "Gote Captures: %d\n" +
-            "Sente Drops: %d\n" +
-            "Gote Drops: %d\n" +
-            "Promotions: %d",
+            """
+            Game Statistics:
+            Total Moves: %d
+            Sente Captures: %d
+            Gote Captures: %d
+            Sente Drops: %d
+            Gote Drops: %d
+            Promotions: %d""",
             moves.size(),
             senteCaptures,
             goteCaptures,

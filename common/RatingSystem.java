@@ -1,12 +1,20 @@
 package common;
 
 import java.io.IOException;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * Local Elo ratings and game statistics.
  */
 public final class RatingSystem {
+
     private static final double K_FACTOR = 32.0; // Standard K-factor
     private static final double K_FACTOR_EXPERT = 16.0; // Lower K-factor for 2400+ rated
     private static final double K_FACTOR_BEGINNER = 48.0; // Higher K-factor for < 1600 rated
@@ -16,20 +24,26 @@ public final class RatingSystem {
     private final String dataFile;
     private boolean persistOnResult;
 
-    /** Create a rating service, optionally backed by a text file. */
+    /**
+     * Create a rating service, optionally backed by a text file.
+     */
     public RatingSystem(String dataFile) {
         this.playerRatings = new HashMap<>();
         this.ratingHistory = new ArrayList<>();
         this.dataFile = dataFile;
     }
 
-    /** Each game has an independent, opt-in rating store. */
+    /**
+     * Each game has an independent, opt-in rating store.
+     */
     public static RatingSystem forGame(String game) {
         if (!game.equals("chess") && !game.equals("shogi")) {
             throw new IllegalArgumentException("Unsupported rated game: " + game);
         }
         RatingSystem ratings = new RatingSystem(System.getProperty("games." + game + ".ratings.path"));
-        if (ratings.dataFile != null) ratings.enablePersistence();
+        if (ratings.dataFile != null) {
+            ratings.enablePersistence();
+        }
         return ratings;
     }
 
@@ -62,7 +76,9 @@ public final class RatingSystem {
      * Record a game result and update ratings
      */
     public void recordGameResult(String whitePlayer, String blackPlayer, GameResult result) {
-        if (Objects.equals(whitePlayer,blackPlayer)) return;
+        if (Objects.equals(whitePlayer, blackPlayer)) {
+            return;
+        }
         registerPlayer(whitePlayer);
         registerPlayer(blackPlayer);
 
@@ -106,15 +122,23 @@ public final class RatingSystem {
 
         white.currentRating += whiteRatingChange;
         white.totalGames++;
-        if (result == GameResult.WHITE_WIN) white.wins++;
-        else if (result == GameResult.DRAW) white.draws++;
-        else white.losses++;
+        if (result == GameResult.WHITE_WIN) {
+            white.wins++; 
+        }else if (result == GameResult.DRAW) {
+            white.draws++; 
+        }else {
+            white.losses++;
+        }
 
         black.currentRating += blackRatingChange;
         black.totalGames++;
-        if (result == GameResult.BLACK_WIN) black.wins++;
-        else if (result == GameResult.DRAW) black.draws++;
-        else black.losses++;
+        if (result == GameResult.BLACK_WIN) {
+            black.wins++; 
+        }else if (result == GameResult.DRAW) {
+            black.draws++; 
+        }else {
+            black.losses++;
+        }
 
         // Record in history
         RatingChange change = new RatingChange();
@@ -130,7 +154,9 @@ public final class RatingSystem {
         change.blackChange = blackRatingChange;
 
         ratingHistory.add(change);
-        if (persistOnResult) saveRatings();
+        if (persistOnResult) {
+            saveRatings();
+        }
     }
 
     /**
@@ -170,76 +196,125 @@ public final class RatingSystem {
         StringBuilder sb = new StringBuilder();
         sb.append("=== Elo Rating Leaderboard ===\n");
         sb.append(String.format("%-30s %6s %6s %4s %4s %4s %5s\n",
-            "Player", "Rating", "Games", "W", "D", "L", "Win%"));
+                "Player", "Rating", "Games", "W", "D", "L", "Win%"));
         sb.append("─".repeat(70)).append("\n");
 
         int rank = 1;
         for (PlayerRating rating : getAllRatings()) {
             double winPercent = rating.totalGames > 0 ? (100.0 * rating.wins / rating.totalGames) : 0;
             sb.append(String.format("%2d. %-26s %6d %6d %4d %4d %4d %5.1f%%\n",
-                rank++,
-                rating.playerName,
-                rating.currentRating,
-                rating.totalGames,
-                rating.wins,
-                rating.draws,
-                rating.losses,
-                winPercent));
+                    rank++,
+                    rating.playerName,
+                    rating.currentRating,
+                    rating.totalGames,
+                    rating.wins,
+                    rating.draws,
+                    rating.losses,
+                    winPercent));
         }
 
         return sb.toString();
     }
 
-    /** Enable opt-in file persistence. Invalid existing files are left untouched. */
+    /**
+     * Enable opt-in file persistence. Invalid existing files are left
+     * untouched.
+     */
     private void enablePersistence() {
-        var path=java.nio.file.Path.of(dataFile);
-        persistOnResult=!java.nio.file.Files.exists(path)||loadRatings();
+        var path = java.nio.file.Path.of(dataFile);
+        persistOnResult = !java.nio.file.Files.exists(path) || loadRatings();
     }
+
     private static String nameEncode(String value) {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
+
     private static String nameDecode(String value) {
-        return new String(Base64.getUrlDecoder().decode(value),java.nio.charset.StandardCharsets.UTF_8);
+        return new String(Base64.getUrlDecoder().decode(value), java.nio.charset.StandardCharsets.UTF_8);
     }
-    /** Versioned text format; never deserialize attacker-controlled Java objects. */
+
+    /**
+     * Versioned text format; never deserialize attacker-controlled Java
+     * objects.
+     */
     public synchronized boolean saveRatings() {
-        if (dataFile == null) return false;
-        StringBuilder out=new StringBuilder("GAMES-RATINGS/1\n");
-        for(PlayerRating p:playerRatings.values()) out.append("P ").append(nameEncode(p.playerName)).append(' ')
-            .append(p.currentRating).append(' ').append(p.totalGames).append(' ').append(p.wins).append(' ').append(p.draws).append(' ').append(p.losses).append('\n');
-        for(RatingChange c:ratingHistory) out.append("R ").append(c.date.getTime()).append(' ')
-            .append(nameEncode(c.whitePlayer)).append(' ').append(nameEncode(c.blackPlayer)).append(' ').append(c.result).append(' ')
-            .append(c.whiteOldRating).append(' ').append(c.whiteNewRating).append(' ').append(c.whiteChange).append(' ')
-            .append(c.blackOldRating).append(' ').append(c.blackNewRating).append(' ').append(c.blackChange).append('\n');
-        try { GameFiles.write(java.nio.file.Path.of(dataFile),out.toString()); return true; }
-        catch(IOException ex) { System.err.println("Error saving ratings: "+ex.getMessage()); return false; }
+        if (dataFile == null) {
+            return false;
+        }
+        StringBuilder out = new StringBuilder("GAMES-RATINGS/1\n");
+        for (PlayerRating p : playerRatings.values()) {
+            out.append("P ").append(nameEncode(p.playerName)).append(' ')
+                    .append(p.currentRating).append(' ').append(p.totalGames).append(' ').append(p.wins).append(' ').append(p.draws).append(' ').append(p.losses).append('\n');
+        }
+        for (RatingChange c : ratingHistory) {
+            out.append("R ").append(c.date.getTime()).append(' ')
+                    .append(nameEncode(c.whitePlayer)).append(' ').append(nameEncode(c.blackPlayer)).append(' ').append(c.result).append(' ')
+                    .append(c.whiteOldRating).append(' ').append(c.whiteNewRating).append(' ').append(c.whiteChange).append(' ')
+                    .append(c.blackOldRating).append(' ').append(c.blackNewRating).append(' ').append(c.blackChange).append('\n');
+        }
+        try {
+            GameFiles.write(java.nio.file.Path.of(dataFile), out.toString());
+            return true;
+        } catch (IOException ex) {
+            System.err.println("Error saving ratings: " + ex.getMessage());
+            return false;
+        }
     }
 
     public synchronized boolean loadRatings() {
-        if(dataFile == null || !java.nio.file.Files.exists(java.nio.file.Path.of(dataFile))) return false;
+        if (dataFile == null || !java.nio.file.Files.exists(java.nio.file.Path.of(dataFile))) {
+            return false;
+        }
         try {
-            String[] lines=GameFiles.read(java.nio.file.Path.of(dataFile)).strip().split("\\R");
-            if(!lines[0].equals("GAMES-RATINGS/1"))throw new IllegalArgumentException("Unsupported ratings format");
-            Map<String,PlayerRating> loaded=new HashMap<>();
-            List<RatingChange> changes=new ArrayList<>();
-            for(int i=1;i<lines.length;i++){
-                String[] a=lines[i].split(" ",-1);
-                if(a.length==7&&a[0].equals("P")){
-                    PlayerRating p=new PlayerRating(nameDecode(a[1]),Integer.parseInt(a[2]));
-                    p.totalGames=Integer.parseInt(a[3]); p.wins=Integer.parseInt(a[4]); p.draws=Integer.parseInt(a[5]); p.losses=Integer.parseInt(a[6]);
-                    if(p.playerName.isBlank()||p.totalGames<0||p.wins<0||p.draws<0||p.losses<0||(long)p.wins+p.draws+p.losses!=p.totalGames||loaded.putIfAbsent(p.playerName,p)!=null)
-                        throw new IllegalArgumentException("Invalid player statistics");
-                } else if(a.length==11&&a[0].equals("R")){
-                    RatingChange c=new RatingChange(); c.date=new Date(Long.parseLong(a[1])); c.whitePlayer=nameDecode(a[2]); c.blackPlayer=nameDecode(a[3]);
-                    c.result=GameResult.valueOf(a[4]); c.whiteOldRating=Integer.parseInt(a[5]); c.whiteNewRating=Integer.parseInt(a[6]); c.whiteChange=Integer.parseInt(a[7]);
-                    c.blackOldRating=Integer.parseInt(a[8]); c.blackNewRating=Integer.parseInt(a[9]); c.blackChange=Integer.parseInt(a[10]);
-                    if((long)c.whiteNewRating-c.whiteOldRating!=c.whiteChange||(long)c.blackNewRating-c.blackOldRating!=c.blackChange)throw new IllegalArgumentException("Invalid rating history");
-                    changes.add(c);
-                } else throw new IllegalArgumentException("Invalid ratings row");
+            String[] lines = GameFiles.read(java.nio.file.Path.of(dataFile)).strip().split("\\R");
+            if (!lines[0].equals("GAMES-RATINGS/1")) {
+                throw new IllegalArgumentException("Unsupported ratings format");
             }
-            for(var c:changes)if(!loaded.containsKey(c.whitePlayer)||!loaded.containsKey(c.blackPlayer))throw new IllegalArgumentException("Unknown player");
-            playerRatings=loaded; ratingHistory=changes; return true;
-        } catch(IOException|IllegalArgumentException ex){System.err.println("Error loading ratings: "+ex.getMessage());return false;}
+            Map<String, PlayerRating> loaded = new HashMap<>();
+            List<RatingChange> changes = new ArrayList<>();
+            for (int i = 1; i < lines.length; i++) {
+                String[] a = lines[i].split(" ", -1);
+                if (a.length == 7 && a[0].equals("P")) {
+                    PlayerRating p = new PlayerRating(nameDecode(a[1]), Integer.parseInt(a[2]));
+                    p.totalGames = Integer.parseInt(a[3]);
+                    p.wins = Integer.parseInt(a[4]);
+                    p.draws = Integer.parseInt(a[5]);
+                    p.losses = Integer.parseInt(a[6]);
+                    if (p.playerName.isBlank() || p.totalGames < 0 || p.wins < 0 || p.draws < 0 || p.losses < 0 || (long) p.wins + p.draws + p.losses != p.totalGames || loaded.putIfAbsent(p.playerName, p) != null) {
+                        throw new IllegalArgumentException("Invalid player statistics");
+                    }
+                } else if (a.length == 11 && a[0].equals("R")) {
+                    RatingChange c = new RatingChange();
+                    c.date = new Date(Long.parseLong(a[1]));
+                    c.whitePlayer = nameDecode(a[2]);
+                    c.blackPlayer = nameDecode(a[3]);
+                    c.result = GameResult.valueOf(a[4]);
+                    c.whiteOldRating = Integer.parseInt(a[5]);
+                    c.whiteNewRating = Integer.parseInt(a[6]);
+                    c.whiteChange = Integer.parseInt(a[7]);
+                    c.blackOldRating = Integer.parseInt(a[8]);
+                    c.blackNewRating = Integer.parseInt(a[9]);
+                    c.blackChange = Integer.parseInt(a[10]);
+                    if ((long) c.whiteNewRating - c.whiteOldRating != c.whiteChange || (long) c.blackNewRating - c.blackOldRating != c.blackChange) {
+                        throw new IllegalArgumentException("Invalid rating history");
+                    }
+                    changes.add(c);
+                } else {
+                    throw new IllegalArgumentException("Invalid ratings row");
+                }
+            }
+            for (var c : changes) {
+                if (!loaded.containsKey(c.whitePlayer) || !loaded.containsKey(c.blackPlayer)) {
+                    throw new IllegalArgumentException("Unknown player");
+                }
+            }
+            playerRatings = loaded;
+            ratingHistory = changes;
+            return true;
+        } catch (IOException | IllegalArgumentException ex) {
+            System.err.println("Error loading ratings: " + ex.getMessage());
+            return false;
+        }
     }
 
     /**
@@ -255,6 +330,7 @@ public final class RatingSystem {
      * Player rating information
      */
     private static final class PlayerRating {
+
         public String playerName;
         public int currentRating;
         public int totalGames;
@@ -276,6 +352,7 @@ public final class RatingSystem {
      * Record of a rating change from a game
      */
     private static final class RatingChange {
+
         public Date date;
         public String whitePlayer;
         public String blackPlayer;
@@ -290,9 +367,9 @@ public final class RatingSystem {
         @Override
         public String toString() {
             return String.format("%s vs %s: %s (W: %d → %d, B: %d → %d)",
-                whitePlayer, blackPlayer, result,
-                whiteOldRating, whiteNewRating,
-                blackOldRating, blackNewRating);
+                    whitePlayer, blackPlayer, result,
+                    whiteOldRating, whiteNewRating,
+                    blackOldRating, blackNewRating);
         }
     }
 }

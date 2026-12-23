@@ -47,7 +47,9 @@ public class Position {
     }
 
     @Override
-    public int hashCode() { return 31 * row + col; }
+    public int hashCode() {
+        return 31 * row + col;
+    }
 
     @Override
     public boolean equals(Object obj) {

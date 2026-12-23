@@ -3,10 +3,13 @@ package Shogi;
 import java.io.IOException;
 
 /**
- * Provides engine-based analysis for Shogi positions and moves using USI engines (e.g., Apery).
+ * Provides engine-based analysis for Shogi positions and moves using USI
+ * engines (e.g., Apery).
  */
 public class ShogiAnalysis {
+
     private final ShogiEngine engine;
+
     public ShogiAnalysis(ShogiEngine engine) {
         this.engine = engine;
     }
@@ -23,8 +26,8 @@ public class ShogiAnalysis {
 
             if (analysis.engineAnalysis != null && analysis.engineAnalysis.mateIn != 0) {
                 analysis.positionType = analysis.engineAnalysis.mateIn > 0
-                    ? "Sente Mating"
-                    : "Gote Mating";
+                        ? "Sente Mating"
+                        : "Gote Mating";
             } else if (Math.abs(analysis.scoreCP) > 600) {
                 analysis.positionType = analysis.scoreCP > 0 ? "Sente Winning" : "Gote Winning";
             } else if (Math.abs(analysis.scoreCP) > 250) {
@@ -58,6 +61,7 @@ public class ShogiAnalysis {
     }
 
     public static class PositionAnalysis {
+
         public ShogiEngine.AnalysisResult engineAnalysis;
         public String bestMove;
         public int scoreCP;

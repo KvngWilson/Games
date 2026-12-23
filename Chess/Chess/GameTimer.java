@@ -18,17 +18,21 @@ public final class GameTimer implements MoveClock<Color> {
     }
 
     public GameTimer(long initialTimeMs, long incrementMs, LongSupplier nanoTime) {
-        if (initialTimeMs < 0 || incrementMs < 0) throw new IllegalArgumentException("Negative clock configuration");
+        if (initialTimeMs < 0 || incrementMs < 0)
+            throw new IllegalArgumentException("Negative clock configuration");
         remaining[Color.WHITE.ordinal()] = remaining[Color.BLACK.ordinal()] = initialTimeMs;
         this.increment = incrementMs;
         this.nanoTime = Objects.requireNonNull(nanoTime);
     }
 
-    @Override public void start(Color player) {
+    @Override
+    public void start(Color player) {
         Objects.requireNonNull(player);
-        if (active == player) return;
+        if (active == player)
+            return;
         endClock();
-        if (expired(player)) return;
+        if (expired(player))
+            return;
         active = player;
         started = nanoTime.getAsLong();
     }
@@ -38,25 +42,30 @@ public final class GameTimer implements MoveClock<Color> {
     }
 
     private boolean finish(boolean completedMove) {
-        if (active == null) return false;
+        if (active == null)
+            return false;
         int index = active.ordinal();
         long time = Math.max(0, remaining[index] - elapsed());
-        if (completedMove && time > 0) time += Math.min(increment, Long.MAX_VALUE - time);
+        if (completedMove && time > 0)
+            time += Math.min(increment, Long.MAX_VALUE - time);
         remaining[index] = time;
         active = null;
         return time > 0;
     }
 
-    @Override public boolean completeMove(Color player) {
+    @Override
+    public boolean completeMove(Color player) {
         return active != null && active == player && finish(true);
     }
 
-    @Override public long getRemainingTime(Color player) {
+    @Override
+    public long getRemainingTime(Color player) {
         long time = remaining[player.ordinal()];
         return active == player ? Math.max(0, time - elapsed()) : time;
     }
 
-    @Override public void endClock() {
+    @Override
+    public void endClock() {
         finish(false);
     }
 

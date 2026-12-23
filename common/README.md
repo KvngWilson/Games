@@ -2,15 +2,15 @@
 
 The common module contains the contracts and services used by the active games.
 
-| Component | Responsibility |
-| --- | --- |
-| GameSession | Session action/snapshot contract |
-| SessionOutcome | Terminal result and reason |
-| MoveClock | Clock contract implemented by Chess and Shogi |
-| EngineTransport | Bounded subprocess I/O for UCI and USI |
-| GameFiles | Bounded, atomic text file operations |
-| RatingSystem | Local Elo, leaderboard and opt-in versioned text persistence |
-| GameResultRecorder | At-most-once result publication per session |
+| Component          | Responsibility                                               |
+| ------------------ | ------------------------------------------------------------ |
+| GameSession        | Session action/snapshot contract                             |
+| SessionOutcome     | Terminal result and reason                                   |
+| MoveClock          | Clock contract implemented by Chess and Shogi                |
+| EngineTransport    | Bounded subprocess I/O for UCI and USI                       |
+| GameFiles          | Bounded, atomic text file operations                         |
+| RatingSystem       | Local Elo, leaderboard and opt-in versioned text persistence |
+| GameResultRecorder | At-most-once result publication per session                  |
 
 Chess, Shogi and Go own their respective board models, coordinates, rules and
 record codecs. Chess and Shogi implement their own time-control rules because
